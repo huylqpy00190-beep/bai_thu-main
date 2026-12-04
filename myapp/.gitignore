@@ -1,0 +1,11 @@
+.env
+
+**/.dart_tool/
+**/build/
+
+**/pubspec.lock
+
+.idea/
+.vscode/
+
+*.log

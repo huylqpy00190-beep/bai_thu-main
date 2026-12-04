@@ -1,0 +1,575 @@
+import 'package:flutter/material.dart';
+import '../core/api.dart';
+import '../core/app_theme.dart';
+
+class StoreSettingsPage extends StatefulWidget {
+  const StoreSettingsPage({super.key});
+
+  @override
+  State<StoreSettingsPage> createState() => _StoreSettingsPageState();
+}
+
+class _StoreSettingsPageState extends State<StoreSettingsPage> {
+  final GlobalKey<FormState> form = GlobalKey<FormState>();
+  final Map<String, TextEditingController> fields =
+      <String, TextEditingController>{};
+  bool loading = true;
+  bool saving = false;
+
+  static const Map<String, String> labels = <String, String>{
+    'store_name': 'Tên nhà hàng / cửa hàng *',
+    'address': 'Địa chỉ kinh doanh',
+    'phone': 'Số điện thoại / Hotline',
+    'email': 'Email liên hệ',
+    'tax_code': 'Mã số thuế đơn vị',
+    'currency': 'Đơn vị tiền tệ *',
+    'receipt_footer': 'Lời cảm ơn ở cuối hóa đơn',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    for (final TextEditingController controller in fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _notify(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? AppTheme.danger : AppTheme.success,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          content: Row(
+            children: <Widget>[
+              Icon(
+                isError
+                    ? Icons.error_outline_rounded
+                    : Icons.check_circle_outline_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() => loading = true);
+    try {
+      final Map<dynamic, dynamic> data =
+          await Api.get('/settings') as Map<dynamic, dynamic>;
+      for (final String key in labels.keys) {
+        final String textValue =
+            '${data[key] ?? (key == 'currency' ? 'VND' : '')}';
+        if (fields.containsKey(key)) {
+          fields[key]!.text = textValue;
+        } else {
+          fields[key] = TextEditingController(text: textValue);
+        }
+      }
+    } catch (e) {
+      for (final String key in labels.keys) {
+        fields.putIfAbsent(
+          key,
+          () => TextEditingController(text: key == 'currency' ? 'VND' : ''),
+        );
+      }
+      _notify('$e', isError: true);
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  String? validate(String key, String? input) {
+    final String value = input?.trim() ?? '';
+    if (key == 'store_name') {
+      if (value.isEmpty) return 'Vui lòng nhập tên cửa hàng';
+      if (value.length > 150) return 'Tên cửa hàng tối đa 150 ký tự';
+    }
+    if (key == 'email' &&
+        value.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)) {
+      return 'Email chưa đúng định dạng (ví dụ: lienhe@nhahang.vn)';
+    }
+    if (key == 'phone' && value.isNotEmpty) {
+      final String digits = value.replaceAll(RegExp(r'\D'), '');
+      if (digits.length < 8 ||
+          digits.length > 15 ||
+          !RegExp(r'^[+\d() .-]+$').hasMatch(value)) {
+        return 'Nhập số điện thoại gồm 8–15 chữ số';
+      }
+    }
+    if (key == 'tax_code' &&
+        value.isNotEmpty &&
+        !RegExp(r'^[A-Za-z0-9.-]{5,20}$').hasMatch(value)) {
+      return 'Mã số thuế gồm 5–20 ký tự chữ, số, dấu chấm hoặc gạch ngang';
+    }
+    if (key == 'currency' && !RegExp(r'^[A-Za-z]{3}$').hasMatch(value)) {
+      return 'Nhập mã tiền tệ gồm đúng 3 chữ cái, ví dụ: VND';
+    }
+    return null;
+  }
+
+  Future<void> save() async {
+    if (!(form.currentState?.validate() ?? false)) return;
+    setState(() => saving = true);
+    try {
+      await Api.put('/settings', <String, String>{
+        for (final MapEntry<String, TextEditingController> entry
+            in fields.entries)
+          entry.key: entry.key == 'currency'
+              ? entry.value.text.trim().toUpperCase()
+              : entry.value.text.trim(),
+      });
+      _notify('Đã lưu cấu hình thông tin cửa hàng thành công!');
+    } catch (e) {
+      _notify('$e', isError: true);
+    }
+    if (mounted) setState(() => saving = false);
+  }
+
+  Widget _sectionHeader({
+    required IconData icon,
+    required String title,
+    required String description,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppTheme.primarySoft,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, color: AppTheme.primary, size: 21),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                description,
+                style: const TextStyle(
+                  color: AppTheme.textMuted,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildField(
+    String key, {
+    required IconData icon,
+    String? helper,
+    int maxLines = 1,
+    int? maxLength,
+  }) {
+    return TextFormField(
+      controller: fields[key],
+      maxLines: maxLines,
+      maxLength: maxLength,
+      onChanged: (_) => setState(() {}),
+      validator: (String? value) => validate(key, value),
+      decoration: InputDecoration(
+        labelText: labels[key],
+        helperText: helper,
+        prefixIcon: Icon(icon),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final bool isMobile = MediaQuery.sizeOf(context).width < 680;
+    final String previewName =
+        (fields['store_name']?.text.trim() ?? '').isEmpty
+            ? 'Restaurant POS'
+            : fields['store_name']!.text.trim();
+    final String previewAddress = fields['address']?.text.trim() ?? '';
+    final String previewPhone = fields['phone']?.text.trim() ?? '';
+    final String previewFooter =
+        (fields['receipt_footer']?.text.trim() ?? '').isEmpty
+            ? 'Cảm ơn Quý khách và hẹn gặp lại!'
+            : fields['receipt_footer']!.text.trim();
+
+    return Padding(
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      child: Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.storefront_outlined,
+                          color: AppTheme.primary,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Cấu hình Cửa hàng',
+                              style: TextStyle(
+                                color: AppTheme.textPrimary,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Đồng bộ thông tin thương hiệu trên Cổng chào, Thực đơn khách hàng và Hóa đơn in.',
+                              style: TextStyle(
+                                color: AppTheme.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: <Widget>[
+                    OutlinedButton.icon(
+                      onPressed: saving ? null : load,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Tải lại'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: saving ? null : save,
+                      icon: const Icon(Icons.save_outlined, size: 19),
+                      label: Text(saving ? 'Đang lưu...' : 'Lưu thay đổi'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (saving) ...<Widget>[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(minHeight: 3),
+            ],
+            const SizedBox(height: 18),
+            Expanded(
+              child: ListView(
+                children: <Widget>[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _sectionHeader(
+                            icon: Icons.campaign_outlined,
+                            title: '1. Thông tin Thương hiệu & Liên hệ',
+                            description:
+                                'Tên quán, địa chỉ và số hotline sẽ hiển thị trực tiếp cho khách xem thực đơn trực tuyến cũng như phần đầu phiếu thanh toán.',
+                          ),
+                          const SizedBox(height: 20),
+                          _buildField(
+                            'store_name',
+                            icon: Icons.store_mall_directory_outlined,
+                            helper:
+                                'Tên chính thức hiển thị trên toàn bộ hệ thống',
+                            maxLength: 150,
+                          ),
+                          const SizedBox(height: 16),
+                          LayoutBuilder(
+                            builder: (
+                              BuildContext context,
+                              BoxConstraints constraints,
+                            ) {
+                              if (constraints.maxWidth < 640) {
+                                return Column(
+                                  children: <Widget>[
+                                    _buildField(
+                                      'phone',
+                                      icon: Icons.phone_in_talk_outlined,
+                                      helper:
+                                          'Số hotline hỗ trợ đặt bàn (ví dụ: 0901234567)',
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildField(
+                                      'email',
+                                      icon: Icons.email_outlined,
+                                      helper:
+                                          'Email nhận phản hồi khách hàng (ví dụ: cskh@quanan.vn)',
+                                    ),
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(
+                                    child: _buildField(
+                                      'phone',
+                                      icon: Icons.phone_in_talk_outlined,
+                                      helper:
+                                          'Số hotline hỗ trợ đặt bàn (ví dụ: 0901234567)',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: _buildField(
+                                      'email',
+                                      icon: Icons.email_outlined,
+                                      helper:
+                                          'Email nhận phản hồi khách hàng (ví dụ: cskh@quanan.vn)',
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _buildField(
+                            'address',
+                            icon: Icons.location_on_outlined,
+                            helper:
+                                'Địa chỉ chi tiết để in lên hóa đơn và hướng dẫn khách tìm đường',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _sectionHeader(
+                            icon: Icons.receipt_long_outlined,
+                            title:
+                                '2. Thông tin Thuế, Tiền tệ & Chân trang Hóa đơn',
+                            description:
+                                'Thiết lập mã số thuế doanh nghiệp/hộ kinh doanh, mã tiền tệ chuẩn 3 chữ cái và lời chào in ở cuối mỗi tờ hóa đơn.',
+                          ),
+                          const SizedBox(height: 20),
+                          LayoutBuilder(
+                            builder: (
+                              BuildContext context,
+                              BoxConstraints constraints,
+                            ) {
+                              if (constraints.maxWidth < 640) {
+                                return Column(
+                                  children: <Widget>[
+                                    _buildField(
+                                      'tax_code',
+                                      icon: Icons.verified_outlined,
+                                      helper:
+                                          'Mã số thuế 5–20 ký tự (bỏ trống nếu chưa đăng ký)',
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildField(
+                                      'currency',
+                                      icon: Icons.payments_outlined,
+                                      helper:
+                                          'Mã tiền tệ quốc tế 3 ký tự, mặc định: VND',
+                                    ),
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(
+                                    child: _buildField(
+                                      'tax_code',
+                                      icon: Icons.verified_outlined,
+                                      helper:
+                                          'Mã số thuế 5–20 ký tự (bỏ trống nếu chưa đăng ký)',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: _buildField(
+                                      'currency',
+                                      icon: Icons.payments_outlined,
+                                      helper:
+                                          'Mã tiền tệ quốc tế 3 ký tự, mặc định: VND',
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _buildField(
+                            'receipt_footer',
+                            icon: Icons.favorite_border_rounded,
+                            maxLines: 2,
+                            helper:
+                                'Ví dụ: Cảm ơn Quý khách và hẹn gặp lại! Wifi: NhaHang123',
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppTheme.background,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppTheme.border),
+                            ),
+                            child: Column(
+                              children: <Widget>[
+                                const Text(
+                                  'XEM TRƯỚC MẪU HIỂN THỊ HÓA ĐƠN',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.7,
+                                    color: AppTheme.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  previewName,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                if (previewAddress.isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    previewAddress,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                                if (previewPhone.isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Hotline: $previewPhone',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: Divider(height: 1),
+                                ),
+                                Text(
+                                  previewFooter,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontStyle: FontStyle.italic,
+                                    color: AppTheme.primaryDark,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Align(
+                            alignment: isMobile
+                                ? Alignment.center
+                                : Alignment.centerRight,
+                            child: SizedBox(
+                              width: isMobile ? double.infinity : null,
+                              height: isMobile ? 48 : null,
+                              child: FilledButton.icon(
+                                onPressed: saving ? null : save,
+                                icon: const Icon(Icons.save_outlined, size: 19),
+                                label: Text(
+                                  saving
+                                      ? 'Đang lưu cấu hình...'
+                                      : 'Lưu thay đổi cấu hình',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

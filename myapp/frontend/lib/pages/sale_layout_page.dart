@@ -41,21 +41,21 @@ class SaleLayoutView extends StatefulWidget {
 
 class _SaleLayoutViewState extends State<SaleLayoutView> {
   static const Map<String, Color> colors = <String, Color>{
-    'orange': Color(0xFFEA580C),
-    'indigo': Color(0xFF4F46E5),
-    'teal': Color(0xFF0D9488),
-    'rose': Color(0xFFE11D48),
-    'purple': Color(0xFF7C3AED),
+    'indigo': Color(0xFF2B4ACB),
+    'orange': Color(0xFFC98A2C),
+    'teal': Color(0xFF0F8A5F),
+    'rose': Color(0xFFC93535),
+    'purple': Color(0xFF6D3CE0),
     'blue': Color(0xFF0284C7),
   };
 
   static const Map<String, String> colorLabels = <String, String>{
-    'orange': 'Cam hổ phách',
-    'indigo': 'Chàm đậm',
-    'teal': 'Xanh ngọc',
-    'rose': 'Đỏ hồng',
-    'purple': 'Tím đậm',
-    'blue': 'Xanh dương',
+    'indigo': 'Xanh Indigo',
+    'orange': 'Vàng hổ phách',
+    'teal': 'Xanh ngọc lục',
+    'rose': 'Đỏ rượu vang',
+    'purple': 'Tím hoàng gia',
+    'blue': 'Xanh biển',
   };
 
   bool _layoutEditMode = false;
@@ -335,7 +335,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 6),
-        backgroundColor: AppTheme.textPrimary,
+        backgroundColor: AppColors.navyDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         content: Row(
           children: [
@@ -381,7 +381,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             ? null
             : SnackBarAction(
                 label: 'Mở bàn ngay',
-                textColor: const Color(0xFFFDBA74),
+                textColor: const Color(0xFFF9DBA1),
                 onPressed: () {
                   if (!mounted) return;
                   setState(() {
@@ -1347,9 +1347,16 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                                 ],
                               ),
                             ),
-                            const VerticalDivider(width: 1),
-                            SizedBox(
-                              width: 400,
+                            Container(
+                              width: 404,
+                              margin: const EdgeInsets.fromLTRB(6, 12, 14, 14),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: AppRadius.xlAll,
+                                border: Border.all(color: AppColors.border),
+                                boxShadow: AppShadows.md,
+                              ),
+                              clipBehavior: Clip.antiAlias,
                               child: _buildBillPanel(),
                             ),
                           ],

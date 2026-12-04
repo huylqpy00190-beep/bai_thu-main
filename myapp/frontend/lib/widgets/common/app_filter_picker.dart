@@ -197,11 +197,12 @@ class AppFilterPicker<T> extends StatelessWidget {
             vertical: AppSpacing.sm + 2,
           ),
           decoration: BoxDecoration(
-            color: AppColors.primarySoft.withValues(alpha: 0.55),
-            borderRadius: AppRadius.mdAll,
+            color: AppColors.surface,
+            borderRadius: AppRadius.pillAll,
             border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.45),
+              color: AppColors.primary.withValues(alpha: 0.35),
             ),
+            boxShadow: AppShadows.sm,
           ),
           child: Row(
             mainAxisSize: fullWidthMobile ? MainAxisSize.max : MainAxisSize.min,
@@ -262,21 +263,22 @@ class AppFilterPicker<T> extends StatelessWidget {
                   opt.icon,
                   size: 16,
                   color: opt.value == value
-                      ? AppColors.primaryDark
+                      ? AppColors.textOnPrimary
                       : AppColors.primary,
                 )
               : null,
           label: Text(opt.label),
           selected: opt.value == value,
           showCheckmark: false,
-          selectedColor: AppColors.primarySoft,
+          selectedColor: AppColors.primary,
           backgroundColor: AppColors.surface,
           side: BorderSide(
             color: opt.value == value ? AppColors.primary : AppColors.border,
           ),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
           labelStyle: TextStyle(
             color: opt.value == value
-                ? AppColors.primaryDark
+                ? AppColors.textOnPrimary
                 : AppColors.textPrimary,
             fontSize: 12.5,
             fontWeight: opt.value == value ? FontWeight.w700 : FontWeight.w600,

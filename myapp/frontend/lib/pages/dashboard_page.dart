@@ -329,7 +329,8 @@ class _DashboardPageState extends State<DashboardPage> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
+        boxShadow: AppShadows.sm,
       ),
       child: Wrap(
         spacing: AppSpacing.sm + 2,
@@ -364,20 +365,19 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(isMobile ? AppSpacing.md + 2 : AppSpacing.lg),
+      padding: EdgeInsets.all(isMobile ? AppSpacing.lg : AppSpacing.xl + 2),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           colors: <Color>[
-            AppColors.surface,
-            AppColors.primarySoft.withValues(alpha: 0.45),
+            Color(0xFF0F1933),
+            Color(0xFF1B2E5E),
+            Color(0xFF2B4ACB),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.28),
-        ),
+        borderRadius: AppRadius.xlAll,
+        boxShadow: AppShadows.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,16 +385,18 @@ class _DashboardPageState extends State<DashboardPage> {
           Row(
             children: <Widget>[
               Container(
-                width: isMobile ? 42 : 46,
-                height: isMobile ? 42 : 46,
+                width: isMobile ? 44 : 48,
+                height: isMobile ? 44 : 48,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  gradient: const LinearGradient(
+                    colors: <Color>[Color(0xFFE0A84B), Color(0xFFC98A2C)],
+                  ),
                   borderRadius: AppRadius.mdAll,
                 ),
                 child: const Icon(
                   Icons.payments_rounded,
                   color: Colors.white,
-                  size: 22,
+                  size: 23,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -402,10 +404,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
+                    const Text(
                       'Doanh thu thuần',
-                      style: AppTextStyles.label.copyWith(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -413,14 +417,18 @@ class _DashboardPageState extends State<DashboardPage> {
                       'Tổng hóa đơn đã hoàn tất trong kỳ',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.72),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.md + 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -428,15 +436,15 @@ class _DashboardPageState extends State<DashboardPage> {
               formatMoney(d['revenue']),
               maxLines: 1,
               style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: isMobile ? 28 : 32,
+                color: Colors.white,
+                fontSize: isMobile ? 29 : 35,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
+                letterSpacing: -0.7,
                 height: 1.1,
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.md + 2),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs + 2,
@@ -444,14 +452,14 @@ class _DashboardPageState extends State<DashboardPage> {
               AppStatusChip(
                 label: '$ordersCount đơn hoàn tất',
                 icon: Icons.receipt_long_rounded,
-                color: AppColors.primaryDark,
-                backgroundColor: AppColors.primarySoft,
+                color: const Color(0xFFF9DBA1),
+                backgroundColor: Colors.white.withValues(alpha: 0.12),
               ),
               AppStatusChip(
                 label: 'TB $avgOrder / đơn',
                 icon: Icons.trending_up_rounded,
-                color: AppColors.success,
-                backgroundColor: AppColors.successBg,
+                color: const Color(0xFF6EE7B7),
+                backgroundColor: Colors.white.withValues(alpha: 0.12),
               ),
             ],
           ),
@@ -722,7 +730,7 @@ class _DashboardPageState extends State<DashboardPage> {
               CircleAvatar(
                 radius: 14,
                 backgroundColor:
-                    i == 0 ? AppColors.primary : AppColors.primarySoft,
+                    i == 0 ? AppColors.accentGold : AppColors.primarySoft,
                 child: Text(
                   '${i + 1}',
                   style: TextStyle(

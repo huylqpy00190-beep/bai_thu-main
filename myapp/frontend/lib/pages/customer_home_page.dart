@@ -814,15 +814,17 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final tableButton = OutlinedButton.icon(
       onPressed: _openTablePickerDialog,
       style: OutlinedButton.styleFrom(
-        backgroundColor: table != null ? AppTheme.primarySoft : AppTheme.surface,
+        backgroundColor:
+            table != null ? AppColors.primary : AppColors.surfaceInput,
         foregroundColor:
-            table != null ? AppTheme.primaryDark : AppTheme.textPrimary,
+            table != null ? Colors.white : AppColors.textPrimary,
         side: BorderSide(
-          color: table != null ? AppTheme.primary : AppTheme.border,
+          color: table != null ? AppColors.primary : AppColors.borderStrong,
         ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 14,
-          vertical: compact ? 10 : 10,
+          horizontal: compact ? 13 : 16,
+          vertical: 10,
         ),
         minimumSize: Size(0, compact ? 44 : 42),
       ),
@@ -831,17 +833,17 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         tableLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w700),
       ),
     );
 
     final searchField = TextField(
       controller: _searchController,
       onChanged: (value) => setState(() => _searchQuery = value),
-      decoration: InputDecoration(
+      decoration: AppTheme.searchDecoration(
         hintText: compact
             ? 'Tìm món ăn, đồ uống...'
             : 'Tìm nhanh tên món ăn, đồ uống...',
-        prefixIcon: const Icon(Icons.search_rounded, size: 20),
         suffixIcon: _searchQuery.isEmpty
             ? null
             : IconButton(
@@ -852,19 +854,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                 },
                 icon: const Icon(Icons.close_rounded, size: 18),
               ),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 11,
-        ),
       ),
     );
 
     if (compact) {
       return Container(
         decoration: const BoxDecoration(
-          color: AppTheme.surface,
-          border: Border(bottom: BorderSide(color: AppTheme.border)),
+          color: AppColors.surface,
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+          boxShadow: AppShadows.sm,
         ),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(
@@ -875,12 +873,12 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                   tooltip: 'Quay về Cổng chào',
                   onPressed: () => context.go('/'),
                   style: IconButton.styleFrom(
-                    backgroundColor: AppTheme.primarySoft,
-                    foregroundColor: AppTheme.primaryDark,
+                    backgroundColor: AppColors.surfaceInput,
+                    foregroundColor: AppColors.navyDark,
                     minimumSize: const Size(38, 38),
                     padding: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   icon: const Icon(Icons.arrow_back_rounded, size: 19),
@@ -896,20 +894,36 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: AppTheme.textPrimary,
+                          color: AppColors.textPrimary,
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
+                          letterSpacing: -0.25,
                         ),
                       ),
-                      const Text(
-                        'Thực đơn gọi món trực tuyến',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppTheme.textMuted,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AppColors.accentGold,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          const Expanded(
+                            child: Text(
+                              'Thực đơn gọi món tại bàn',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -917,14 +931,23 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                 IconButton(
                   tooltip: 'Tra cứu mã đơn',
                   visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.surfaceInput,
+                    foregroundColor: AppColors.primaryDark,
+                  ),
                   onPressed: _openOrderLookupDialog,
-                  icon: const Icon(Icons.receipt_long_rounded, size: 21),
+                  icon: const Icon(Icons.receipt_long_rounded, size: 20),
                 ),
+                const SizedBox(width: 4),
                 IconButton(
                   tooltip: 'Tải lại thực đơn',
                   visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.surfaceInput,
+                    foregroundColor: AppColors.textPrimary,
+                  ),
                   onPressed: _loading ? null : _loadData,
-                  icon: const Icon(Icons.refresh_rounded, size: 21),
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
                 ),
               ],
             ),
@@ -944,48 +967,82 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final homeButton = TextButton.icon(
       onPressed: () => context.go('/'),
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        backgroundColor: AppColors.surfaceInput,
+        foregroundColor: AppColors.navyDark,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
       ),
-      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+      icon: const Icon(Icons.arrow_back_rounded, size: 17),
       label: const Text('Trang chủ'),
     );
 
     return Container(
       decoration: const BoxDecoration(
-        color: AppTheme.surface,
-        border: Border(bottom: BorderSide(color: AppTheme.border)),
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+        boxShadow: AppShadows.sm,
       ),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
       child: Row(
         children: <Widget>[
           homeButton,
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[AppColors.navyDark, AppColors.primary],
+              ),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(
+              Icons.restaurant_menu_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               resolvedStoreName,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 17,
+                color: AppColors.textPrimary,
+                fontSize: 17.5,
                 fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
               ),
             ),
           ),
-          SizedBox(width: 280, child: searchField),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: (MediaQuery.sizeOf(context).width * 0.23).clamp(170.0, 285.0),
+            child: searchField,
+          ),
+          const SizedBox(width: 10),
           tableButton,
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'Tra cứu mã đơn',
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.surfaceInput,
+              foregroundColor: AppColors.primaryDark,
+            ),
             onPressed: _openOrderLookupDialog,
-            icon: const Icon(Icons.receipt_long_rounded),
+            icon: const Icon(Icons.receipt_long_rounded, size: 20),
           ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Tải lại thực đơn',
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.surfaceInput,
+              foregroundColor: AppColors.textPrimary,
+            ),
             onPressed: _loading ? null : _loadData,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded, size: 20),
           ),
         ],
       ),
@@ -1003,25 +1060,40 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          colors: <Color>[
+            AppColors.surface,
+            AppColors.primarySoft.withValues(alpha: 0.45),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: AppRadius.lgAll,
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.38),
+          color: AppColors.primary.withValues(alpha: 0.30),
           width: 1.2,
         ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.06),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppShadows.sm,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
+              Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                  color: AppColors.navyDark,
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: const Icon(
+                  Icons.confirmation_number_outlined,
+                  color: Color(0xFFF6C979),
+                  size: 17,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Mã đơn: $code',
@@ -1029,6 +1101,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                     color: AppColors.textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
+                    letterSpacing: -0.2,
                   ),
                 ),
               ),
@@ -1051,12 +1124,13 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                   if (it is Map)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 11,
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceAlt,
-                        borderRadius: BorderRadius.circular(8),
+                        color: AppColors.surface,
+                        borderRadius: AppRadius.pillAll,
+                        border: Border.all(color: AppColors.border),
                       ),
                       child: Text(
                         '${it['product_name'] ?? ''} x${num.tryParse('${it['quantity']}')?.toStringAsFixed(0) ?? it['quantity']}',
@@ -1301,16 +1375,28 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final outOfStock = stock != null && stock <= 0;
     final reachedMax = stock != null && inCartQty >= stock;
 
-    return Card(
-      color: outOfStock ? AppColors.surface.withValues(alpha: 0.92) : null,
+    return Container(
+      decoration: BoxDecoration(
+        color: outOfStock
+            ? AppColors.surface.withValues(alpha: 0.88)
+            : AppColors.surface,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: inCartQty > 0
+              ? AppColors.primary.withValues(alpha: 0.65)
+              : AppColors.border.withValues(alpha: 0.85),
+          width: inCartQty > 0 ? 1.5 : 1,
+        ),
+        boxShadow: AppShadows.sm,
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             GestureDetector(
               onTap: () => _openProductDetailDialog(product),
-              child: _buildProductImage(product),
+              child: _buildProductImage(product, height: 120),
             ),
             const SizedBox(height: 10),
             Text(
@@ -1318,9 +1404,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: outOfStock ? AppColors.textMuted : AppTheme.primary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
+                color: outOfStock ? AppColors.textMuted : AppColors.accentGold,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
               ),
             ),
             const SizedBox(height: 3),
@@ -1567,9 +1654,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    mainAxisExtent: 308,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: 314,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (_, index) => _buildProductCard(products[index]),
@@ -1997,15 +2084,22 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                     ),
                                     if (showRightCart)
                                       Container(
-                                        width: 380,
-                                        decoration: const BoxDecoration(
-                                          color: AppTheme.surface,
-                                          border: Border(
-                                            left: BorderSide(
-                                              color: AppTheme.border,
-                                            ),
-                                          ),
+                                        width: 392,
+                                        margin: const EdgeInsets.fromLTRB(
+                                          4,
+                                          14,
+                                          18,
+                                          18,
                                         ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surface,
+                                          borderRadius: AppRadius.xlAll,
+                                          border: Border.all(
+                                            color: AppColors.border,
+                                          ),
+                                          boxShadow: AppShadows.md,
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
                                         child: _buildCartPanelContent(
                                           isBottomSheet: false,
                                         ),
@@ -2024,12 +2118,13 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                     right: 16,
                     bottom: 14,
                     child: Material(
-                      elevation: 6,
-                      borderRadius: BorderRadius.circular(16),
-                      color: AppTheme.textPrimary,
+                      elevation: 8,
+                      shadowColor: const Color(0x45111C38),
+                      borderRadius: AppRadius.lgAll,
+                      color: AppColors.navyDark,
                       child: InkWell(
                         onTap: _openMobileCartSheet,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: AppRadius.lgAll,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,

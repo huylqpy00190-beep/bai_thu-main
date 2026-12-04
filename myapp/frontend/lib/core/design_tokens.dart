@@ -34,59 +34,68 @@ abstract final class AppBreakpoints {
       isDesktopWidth(MediaQuery.sizeOf(context).width);
 }
 
-/// Bảng màu chuẩn hóa cho Restaurant POS (Light Theme – Modern F&B).
+/// Bảng màu chuẩn hóa: Phong cách Cafe & Bistro Á-Âu ấm cúng kết hợp Xanh Indigo / Navy SaaS hiện đại.
 abstract final class AppColors {
-  // Thương hiệu chủ đạo (Cam Hổ Phách ấm)
-  static const Color primary = Color(0xFFEA580C);
-  static const Color primaryDark = Color(0xFFC2410C);
-  static const Color primaryLight = Color(0xFFFB923C);
-  static const Color primarySoft = Color(0xFFFFF7ED);
+  // Thương hiệu chủ đạo (Royal Indigo & Midnight Navy)
+  static const Color primary = Color(0xFF2B4ACB);
+  static const Color primaryDark = Color(0xFF1D359E);
+  static const Color primaryLight = Color(0xFF5B78F6);
+  static const Color primarySoft = Color(0xFFEDF1FF);
 
-  // Hệ thống chữ (Slate đậm – độ tương phản cao trên nền sáng)
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF64748B);
+  // Tông Navy trầm sang trọng cho Sidebar, Hero Banner & Thanh nổi
+  static const Color navyDark = Color(0xFF111C38);
+  static const Color navyMid = Color(0xFF1B2B54);
+  static const Color navyBorder = Color(0xFF2A3D6E);
+
+  // Điểm nhấn Vàng Hổ Phách / Champagne ấm cúng kiểu Bistro
+  static const Color accentGold = Color(0xFFC98A2C);
+  static const Color accentGoldSoft = Color(0xFFFEF5E4);
+
+  // Hệ thống chữ (Than chì ánh Navy – sắc sảo, êm mắt trên nền kem)
+  static const Color textPrimary = Color(0xFF162038);
+  static const Color textSecondary = Color(0xFF4B566E);
+  static const Color textMuted = Color(0xFF778199);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
 
-  // Nền & bề mặt
-  static const Color background = Color(0xFFF8FAFC);
+  // Nền Kem Alabaster ấm cúng & Thẻ Sứ trắng nổi sang trọng
+  static const Color background = Color(0xFFF9F6F0);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceAlt = Color(0xFFF1F5F9);
-  static const Color surfaceInput = Color(0xFFF4F7FA);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color surfaceAlt = Color(0xFFF2ECE2);
+  static const Color surfaceInput = Color(0xFFF6F2EA);
+  static const Color border = Color(0xFFE6DFD3);
+  static const Color borderStrong = Color(0xFFD4CBB9);
 
-  // Màu ngữ nghĩa trạng thái
-  static const Color success = Color(0xFF16A34A);
-  static const Color successBg = Color(0xFFDCFCE7);
+  // Màu ngữ nghĩa trạng thái hài hòa, dịu mắt
+  static const Color success = Color(0xFF0F8A5F);
+  static const Color successBg = Color(0xFFE3F7EF);
 
-  static const Color warning = Color(0xFFD97706);
-  static const Color warningBg = Color(0xFFFEF3C7);
+  static const Color warning = Color(0xFFC67A12);
+  static const Color warningBg = Color(0xFFFEF3DC);
 
-  static const Color danger = Color(0xFFDC2626);
-  static const Color dangerBg = Color(0xFFFEE2E2);
+  static const Color danger = Color(0xFFC93535);
+  static const Color dangerBg = Color(0xFFFDECEC);
 
-  static const Color info = Color(0xFF2563EB);
-  static const Color infoBg = Color(0xFFDBEAFE);
+  static const Color info = Color(0xFF2B4ACB);
+  static const Color infoBg = Color(0xFFEDF1FF);
 
-  static const Color purple = Color(0xFF7C3AED);
-  static const Color purpleBg = Color(0xFFEDE9FE);
+  static const Color purple = Color(0xFF6D3CE0);
+  static const Color purpleBg = Color(0xFFF0EBFF);
 
   // Màu trạng thái nghiệp vụ nhà hàng
-  static const Color waitingCustomer = Color(0xFFEA580C);
-  static const Color waitingCustomerBg = Color(0xFFFFEDD5);
+  static const Color waitingCustomer = Color(0xFFB8620A);
+  static const Color waitingCustomerBg = Color(0xFFFEF1DE);
 
-  static const Color tableAvailable = Color(0xFF16A34A);
-  static const Color tableAvailableBg = Color(0xFFDCFCE7);
+  static const Color tableAvailable = Color(0xFF0F8A5F);
+  static const Color tableAvailableBg = Color(0xFFE3F7EF);
 
-  static const Color tableOccupied = Color(0xFFEA580C);
-  static const Color tableOccupiedBg = Color(0xFFFFEDD5);
+  static const Color tableOccupied = Color(0xFFC05C14);
+  static const Color tableOccupiedBg = Color(0xFFFFEFE2);
 
-  static const Color tableReserved = Color(0xFF2563EB);
-  static const Color tableReservedBg = Color(0xFFDBEAFE);
+  static const Color tableReserved = Color(0xFF2B4ACB);
+  static const Color tableReservedBg = Color(0xFFEDF1FF);
 
-  static const Color tableDisabled = Color(0xFF64748B);
-  static const Color tableDisabledBg = Color(0xFFF1F5F9);
+  static const Color tableDisabled = Color(0xFF778199);
+  static const Color tableDisabledBg = Color(0xFFEEE9DF);
 
   static StatusStyle tableStatusStyle(String? rawStatus) {
     switch ((rawStatus ?? '').toUpperCase()) {
@@ -167,6 +176,51 @@ abstract final class AppColors {
   }
 }
 
+/// Hệ thống đổ bóng đa lớp mịn màng trên nền kem ấm.
+abstract final class AppShadows {
+  static const List<BoxShadow> sm = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x0D141E38),
+      blurRadius: 12,
+      offset: Offset(0, 4),
+    ),
+  ];
+
+  static const List<BoxShadow> md = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x12141E38),
+      blurRadius: 22,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Color(0x06141E38),
+      blurRadius: 4,
+      offset: Offset(0, 1),
+    ),
+  ];
+
+  static const List<BoxShadow> lg = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x1A141E38),
+      blurRadius: 34,
+      offset: Offset(0, 14),
+    ),
+    BoxShadow(
+      color: Color(0x08141E38),
+      blurRadius: 8,
+      offset: Offset(0, 3),
+    ),
+  ];
+
+  static const List<BoxShadow> primaryGlow = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x302B4ACB),
+      blurRadius: 16,
+      offset: Offset(0, 6),
+    ),
+  ];
+}
+
 /// Hệ thống khoảng cách chuẩn hóa theo bội số 4px.
 abstract final class AppSpacing {
   static const double xxs = 4;
@@ -184,7 +238,7 @@ abstract final class AppSpacing {
   static const double primaryCtaHeight = 48;
   static const double compactButtonHeight = 40;
 
-  static const EdgeInsets cardPaddingMobile = EdgeInsets.all(14);
+  static const EdgeInsets cardPaddingMobile = EdgeInsets.all(15);
   static const EdgeInsets cardPaddingDesktop = EdgeInsets.all(20);
   static const EdgeInsets pagePaddingMobile = EdgeInsets.all(16);
   static const EdgeInsets pagePaddingDesktop = EdgeInsets.all(24);
@@ -201,13 +255,13 @@ abstract final class AppSpacing {
           : cardPaddingDesktop;
 }
 
-/// Hệ thống bo góc chuẩn hóa.
+/// Hệ thống bo góc mềm mại, sang trọng.
 abstract final class AppRadius {
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 20;
-  static const double xxl = 24;
+  static const double sm = 10;
+  static const double md = 14;
+  static const double lg = 18;
+  static const double xl = 22;
+  static const double xxl = 28;
   static const double pill = 999;
 
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
@@ -222,7 +276,7 @@ abstract final class AppRadius {
   );
 }
 
-/// Hệ thống Typography rõ ràng, dễ đọc trên cả điện thoại và máy tính.
+/// Hệ thống Typography rõ ràng, sắc nét trên cả điện thoại và máy tính.
 abstract final class AppTextStyles {
   static const TextStyle display = TextStyle(
     color: AppColors.textPrimary,
@@ -237,7 +291,7 @@ abstract final class AppTextStyles {
     fontSize: 22,
     fontWeight: FontWeight.w800,
     height: 1.25,
-    letterSpacing: -0.4,
+    letterSpacing: -0.45,
   );
 
   static const TextStyle pageTitleMobile = TextStyle(
@@ -245,7 +299,7 @@ abstract final class AppTextStyles {
     fontSize: 19,
     fontWeight: FontWeight.w800,
     height: 1.25,
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
   );
 
   static const TextStyle sectionTitle = TextStyle(
@@ -253,7 +307,7 @@ abstract final class AppTextStyles {
     fontSize: 16,
     fontWeight: FontWeight.w800,
     height: 1.3,
-    letterSpacing: -0.2,
+    letterSpacing: -0.25,
   );
 
   static const TextStyle cardTitle = TextStyle(
@@ -261,34 +315,35 @@ abstract final class AppTextStyles {
     fontSize: 15,
     fontWeight: FontWeight.w700,
     height: 1.3,
+    letterSpacing: -0.15,
   );
 
   static const TextStyle body = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 14,
     fontWeight: FontWeight.w400,
-    height: 1.45,
+    height: 1.48,
   );
 
   static const TextStyle bodyMedium = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 14,
     fontWeight: FontWeight.w600,
-    height: 1.4,
+    height: 1.42,
   );
 
   static const TextStyle bodySecondary = TextStyle(
     color: AppColors.textSecondary,
     fontSize: 13.5,
     fontWeight: FontWeight.w400,
-    height: 1.45,
+    height: 1.48,
   );
 
   static const TextStyle caption = TextStyle(
     color: AppColors.textMuted,
     fontSize: 12.5,
     fontWeight: FontWeight.w500,
-    height: 1.35,
+    height: 1.38,
   );
 
   static const TextStyle label = TextStyle(
@@ -323,6 +378,7 @@ abstract final class AppTextStyles {
     fontSize: 14,
     fontWeight: FontWeight.w700,
     height: 1.2,
+    letterSpacing: 0.1,
   );
 
   static TextStyle pageTitleFor(double width) =>
@@ -352,14 +408,18 @@ abstract final class AppButtonStyles {
   static ButtonStyle get primary => ElevatedButton.styleFrom(
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.textOnPrimary,
-        disabledBackgroundColor: AppColors.border,
+        disabledBackgroundColor: AppColors.surfaceAlt,
         disabledForegroundColor: AppColors.textMuted,
-        elevation: 0,
+        elevation: 1.5,
+        shadowColor: const Color(0x382B4ACB),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.md,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.buttonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.buttonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -373,14 +433,18 @@ abstract final class AppButtonStyles {
   static ButtonStyle get filledPrimary => FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.textOnPrimary,
-        disabledBackgroundColor: AppColors.border,
+        disabledBackgroundColor: AppColors.surfaceAlt,
         disabledForegroundColor: AppColors.textMuted,
-        elevation: 0,
+        elevation: 1,
+        shadowColor: const Color(0x302B4ACB),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.md,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.buttonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.buttonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -388,12 +452,15 @@ abstract final class AppButtonStyles {
   static ButtonStyle get secondary => OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.border),
+        side: const BorderSide(color: AppColors.borderStrong, width: 1.1),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.buttonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.buttonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -406,7 +473,10 @@ abstract final class AppButtonStyles {
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.buttonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.buttonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -419,7 +489,10 @@ abstract final class AppButtonStyles {
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.md,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.buttonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.buttonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -432,7 +505,10 @@ abstract final class AppButtonStyles {
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.minTouchTarget),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.minTouchTarget,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
@@ -445,33 +521,45 @@ abstract final class AppButtonStyles {
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.minTouchTarget),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.minTouchTarget,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
 
   static ButtonStyle get text => TextButton.styleFrom(
         foregroundColor: AppColors.primary,
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.compactButtonHeight),
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.compactButtonHeight,
+        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
         textStyle: AppTextStyles.button,
       );
 
   static ButtonStyle get compactOutlined => OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.border),
+        side: const BorderSide(color: AppColors.borderStrong),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.compactButtonHeight),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.compactButtonHeight,
+        ),
         shape: _shapeMd,
         textStyle: AppTextStyles.button,
       );
 
   static ButtonStyle get iconSquare => IconButton.styleFrom(
-        minimumSize: const Size(AppSpacing.minTouchTarget, AppSpacing.minTouchTarget),
+        minimumSize: const Size(
+          AppSpacing.minTouchTarget,
+          AppSpacing.minTouchTarget,
+        ),
         shape: _shapeMd,
         side: const BorderSide(color: AppColors.border),
         backgroundColor: AppColors.surface,

@@ -78,10 +78,9 @@ class _LoginPageState extends State<LoginPage> {
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: <Color>[
-              Color(0xFF0F172A),
-              Color(0xFF1E293B),
-              Color(0xFF9A3412),
-              Color(0xFFEA580C),
+              Color(0xFF0D162C),
+              Color(0xFF172852),
+              Color(0xFF2845B5),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -98,8 +97,8 @@ class _LoginPageState extends State<LoginPage> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    width: 36,
+                    color: AppColors.accentGold.withValues(alpha: 0.16),
+                    width: 34,
                   ),
                 ),
               ),
@@ -108,11 +107,11 @@ class _LoginPageState extends State<LoginPage> {
               bottom: -110,
               left: -80,
               child: Container(
-                width: 310,
-                height: 310,
+                width: 300,
+                height: 300,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: Colors.white.withValues(alpha: 0.05),
                 ),
               ),
             ),
@@ -127,7 +126,12 @@ class _LoginPageState extends State<LoginPage> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: AppTheme.primary,
+                          gradient: const LinearGradient(
+                            colors: <Color>[
+                              Color(0xFFE0A84B),
+                              Color(0xFFC98A2C),
+                            ],
+                          ),
                           borderRadius: BorderRadius.circular(13),
                         ),
                         child: const Icon(
@@ -142,7 +146,7 @@ class _LoginPageState extends State<LoginPage> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            letterSpacing: 1.5,
+                            letterSpacing: 1.4,
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
                           ),
@@ -151,42 +155,71 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                   const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.10),
+                      borderRadius: AppRadius.pillAll,
+                      border: Border.all(
+                        color: const Color(0xFFF6C979).withValues(alpha: 0.38),
+                      ),
+                    ),
+                    child: const Text(
+                      'KHÔNG GIAN VẬN HÀNH NỘI BỘ',
+                      style: TextStyle(
+                        color: Color(0xFFF9DBA1),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   const Text(
-                    'Vận hành nhà hàng\nchính xác & đồng bộ.',
+                    'Vận hành nhà hàng\nchuẩn xác & tinh tế.',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 34,
+                      fontSize: 33,
                       height: 1.2,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Text(
-                    'Tiếp nhận yêu cầu gọi món từ khách, điều phối bàn ăn, quản lý kho và báo cáo doanh thu tức thì.',
+                    'Tiếp nhận yêu cầu gọi món tại bàn, điều phối thu ngân POS, kiểm soát tồn kho và theo dõi doanh thu tức thì.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: Colors.white.withValues(alpha: 0.84),
                       fontSize: 14.5,
                       height: 1.6,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 26),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
                     children: <Widget>[
-                      _featureChip(Icons.point_of_sale_rounded, 'Bán hàng nhanh'),
-                      _featureChip(Icons.table_restaurant_rounded, 'Đồng bộ bàn'),
-                      _featureChip(Icons.insights_rounded, 'Báo cáo tức thì'),
+                      _featureChip(
+                        Icons.point_of_sale_rounded,
+                        'Thu ngân nhanh',
+                      ),
+                      _featureChip(
+                        Icons.table_restaurant_rounded,
+                        'Đồng bộ sơ đồ bàn',
+                      ),
+                      _featureChip(Icons.insights_rounded, 'Báo cáo trực quan'),
                     ],
                   ),
                   const Spacer(),
                   Text(
-                    'CỔNG ĐĂNG NHẬP NHÂN VIÊN & QUẢN LÝ',
+                    'DÀNH CHO THU NGÂN • QUẢN LÝ • QUẢN TRỊ VIÊN',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
+                      color: Colors.white.withValues(alpha: 0.62),
                       fontSize: 11,
-                      letterSpacing: 1.3,
+                      letterSpacing: 1.1,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -200,14 +233,14 @@ class _LoginPageState extends State<LoginPage> {
   Widget _featureChip(IconData icon, String text) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(999),
+          color: Colors.white.withValues(alpha: 0.11),
+          borderRadius: AppRadius.pillAll,
           border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, color: Colors.white, size: 16),
+            Icon(icon, color: const Color(0xFFF6C979), size: 15.5),
             const SizedBox(width: 7),
             Text(
               text,
@@ -240,38 +273,47 @@ class _LoginPageState extends State<LoginPage> {
                 TextButton.icon(
                   onPressed: loading ? null : () => context.go('/'),
                   style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    backgroundColor: AppColors.surfaceInput,
+                    foregroundColor: AppColors.textPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.pillAll,
+                    ),
                   ),
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 17),
                   label: const Text('Quay lại Trang chủ'),
                 ),
                 if (compact)
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: AppTheme.primarySoft,
-                      borderRadius: BorderRadius.circular(11),
+                      gradient: const LinearGradient(
+                        colors: <Color>[AppColors.navyDark, AppColors.primary],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
                       Icons.restaurant_menu_rounded,
-                      color: AppTheme.primary,
+                      color: Colors.white,
                       size: 20,
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 24),
           Text(
             registering ? 'Tạo tài khoản nhân viên' : 'Đăng nhập hệ thống',
             style: const TextStyle(
               fontSize: 27,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary,
+              color: AppColors.textPrimary,
               letterSpacing: -0.5,
             ),
           ),
@@ -279,9 +321,9 @@ class _LoginPageState extends State<LoginPage> {
           Text(
             registering
                 ? 'Đăng ký tài khoản thu ngân để bắt đầu ca làm việc.'
-                : 'Sử dụng tài khoản nội bộ để vào không gian làm việc theo phân quyền.',
+                : 'Nhập email và mật khẩu nội bộ để truy cập quầy POS hoặc bảng điều khiển quản lý.',
             style: const TextStyle(
-              color: AppTheme.textSecondary,
+              color: AppColors.textSecondary,
               fontSize: 14,
               height: 1.5,
             ),
@@ -306,7 +348,7 @@ class _LoginPageState extends State<LoginPage> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
-              labelText: 'Email',
+              labelText: 'Email nhân viên',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
             ),
             validator: (value) {
@@ -368,10 +410,10 @@ class _LoginPageState extends State<LoginPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               decoration: BoxDecoration(
-                color: AppTheme.dangerBg,
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.dangerBg,
+                borderRadius: AppRadius.mdAll,
                 border: Border.all(
-                  color: AppTheme.danger.withValues(alpha: 0.25),
+                  color: AppColors.danger.withValues(alpha: 0.25),
                 ),
               ),
               child: Row(
@@ -380,16 +422,16 @@ class _LoginPageState extends State<LoginPage> {
                   const Icon(
                     Icons.error_outline_rounded,
                     size: 18,
-                    color: AppTheme.danger,
+                    color: AppColors.danger,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       error!,
                       style: const TextStyle(
-                        color: AppTheme.danger,
+                        color: AppColors.danger,
                         fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -397,7 +439,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ],
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           SizedBox(
             width: double.infinity,
             height: 50,
@@ -422,15 +464,33 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
           const SizedBox(height: 16),
-          const Center(
-            child: Text(
-              'Tài khoản nhân viên và quản lý được cấp bởi quản trị viên.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12.5,
-                height: 1.4,
-              ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceInput,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: const Row(
+              children: <Widget>[
+                Icon(
+                  Icons.shield_outlined,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Tài khoản nhân viên và quản lý được cấp trực tiếp bởi Quản trị viên.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      height: 1.35,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -440,7 +500,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppTheme.background,
+        backgroundColor: AppColors.background,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -451,11 +511,15 @@ class _LoginPageState extends State<LoginPage> {
                   child: compact
                       ? ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 440),
-                          child: Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: _authForm(context, compact: true),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: AppRadius.xlAll,
+                              border: Border.all(color: AppColors.border),
+                              boxShadow: AppShadows.md,
                             ),
+                            padding: const EdgeInsets.all(24),
+                            child: _authForm(context, compact: true),
                           ),
                         )
                       : ConstrainedBox(
@@ -465,17 +529,10 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           child: Container(
                             decoration: BoxDecoration(
-                              color: AppTheme.surface,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: AppTheme.border),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color:
-                                      AppTheme.textPrimary.withValues(alpha: 0.06),
-                                  blurRadius: 32,
-                                  offset: const Offset(0, 14),
-                                ),
-                              ],
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(color: AppColors.border),
+                              boxShadow: AppShadows.lg,
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: IntrinsicHeight(

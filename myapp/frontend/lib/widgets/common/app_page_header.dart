@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 
-/// Đầu trang dùng chung: tự co giãn gọn trên điện thoại và tránh tràn ngang.
+/// Đầu trang dùng chung: Huy hiệu icon Indigo chuyển sắc tinh tế, thoáng rộng và sang trọng.
 class AppPageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -48,19 +48,24 @@ class AppPageHeader extends StatelessWidget {
       children: <Widget>[
         if (icon != null) ...<Widget>[
           Container(
-            width: isMobile ? 38 : 42,
-            height: isMobile ? 38 : 42,
-            decoration: const BoxDecoration(
-              color: AppColors.primarySoft,
+            width: isMobile ? 42 : 46,
+            height: isMobile ? 42 : 46,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[AppColors.navyDark, AppColors.primary],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: AppRadius.mdAll,
+              boxShadow: AppShadows.sm,
             ),
             child: Icon(
               icon,
-              color: AppColors.primary,
+              color: Colors.white,
               size: isMobile ? 20 : 22,
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: AppSpacing.md + 2),
         ],
         Flexible(
           child: Column(
@@ -68,7 +73,7 @@ class AppPageHeader extends StatelessWidget {
             children: <Widget>[
               Text(title, style: AppTextStyles.pageTitleFor(width)),
               if (subtitle != null && subtitle!.trim().isNotEmpty) ...<Widget>[
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(subtitle!, style: AppTextStyles.caption),
               ],
             ],
@@ -90,7 +95,7 @@ class AppPageHeader extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
+            constraints: const BoxConstraints(maxWidth: 640),
             child: titleBlock,
           ),
           trailing!,

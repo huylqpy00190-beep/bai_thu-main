@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api.dart';
 import '../core/app_theme.dart';
+import '../core/customer_session_storage.dart';
 import '../core/format.dart';
 import '../widgets/common/app_ui.dart';
 
@@ -36,8 +36,6 @@ class CustomerHomePage extends StatefulWidget {
 }
 
 class _CustomerHomePageState extends State<CustomerHomePage> {
-  static const String _lastOrderStorageKey = 'customer_last_order_code';
-
   Map<String, dynamic> _store = const <String, dynamic>{};
   List<Map<String, dynamic>> _categories = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _products = <Map<String, dynamic>>[];
@@ -90,8 +88,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
 
   Future<void> _restoreLastTrackedOrder() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedCode = prefs.getString(_lastOrderStorageKey)?.trim() ?? '';
+    final savedCode = await CustomerSessionStorage.getLastOrderCode();
     if (savedCode.isNotEmpty) {
       await _fetchTrackedOrder(savedCode, silent: true);
     }
@@ -136,6 +133,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         _tables = ((tableData['tables'] as List?) ?? const <dynamic>[])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
+        _clearUnavailableSelectedTable();
+        _syncCartWithLatestStock();
         _loading = false;
       });
     } catch (e) {
@@ -159,6 +158,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         _tables = ((tableData['tables'] as List?) ?? const <dynamic>[])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
+        _clearUnavailableSelectedTable();
       });
     } catch (_) {}
   }
@@ -188,6 +188,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     return null;
   }
 
+  void _clearUnavailableSelectedTable() {
+    if (_selectedTableId == null) return;
+    final table = _selectedTable;
+    if (table == null ||
+        '${table['status'] ?? ''}'.toUpperCase() != 'AVAILABLE') {
+      _selectedTableId = null;
+    }
+  }
+
   int get _totalCartCount =>
       _cart.values.fold<int>(0, (sum, item) => sum + item.quantity);
 
@@ -204,12 +213,78 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if (mounted) setState(() {});
   }
 
+  int? _availableStock(Map<String, dynamic> product) {
+    if (!product.containsKey('stock_quantity') ||
+        product['stock_quantity'] == null) {
+      return null;
+    }
+    final parsed = double.tryParse('${product['stock_quantity']}');
+    if (parsed == null) return 0;
+    return parsed.floor();
+  }
+
+  void _syncCartWithLatestStock() {
+    if (_cart.isEmpty) return;
+    final latestById = <int, Map<String, dynamic>>{
+      for (final p in _products)
+        (int.tryParse('${p['product_id'] ?? p['id'] ?? 0}') ?? 0): p,
+    };
+    final toRemove = <int>[];
+    for (final entry in _cart.entries) {
+      final latest = latestById[entry.key];
+      if (latest == null) continue;
+      final stock = _availableStock(latest);
+      if (stock != null) {
+        if (stock <= 0) {
+          toRemove.add(entry.key);
+        } else if (entry.value.quantity > stock) {
+          entry.value.quantity = stock;
+        }
+      }
+    }
+    for (final id in toRemove) {
+      _cart.remove(id);
+    }
+    if (toRemove.isNotEmpty) {
+      _cartRevision.value++;
+    }
+  }
+
+  void _showStockWarning(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.warning,
+          content: Text(
+            message,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+  }
+
   void _addToCart(Map<String, dynamic> product) {
     final id =
         int.tryParse('${product['product_id'] ?? product['id'] ?? 0}') ?? 0;
     if (id <= 0) return;
+    final stock = _availableStock(product);
+    final productName = '${product['product_name'] ?? 'Món ăn'}';
+    if (stock != null && stock <= 0) {
+      _showStockWarning('Món "$productName" hiện đã hết hàng.');
+      return;
+    }
     final existing = _cart[id];
     if (existing != null) {
+      if (stock != null && existing.quantity >= stock) {
+        _showStockWarning('Món "$productName" chỉ còn tối đa $stock phần.');
+        return;
+      }
       existing.quantity += 1;
     } else {
       _cart[id] = _CartItem(product: product, quantity: 1);
@@ -221,6 +296,26 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final item = _cart[productId];
     if (item == null) return;
     final next = item.quantity + delta;
+    if (delta > 0) {
+      final latestProduct = _products.cast<Map<String, dynamic>?>().firstWhere(
+            (p) =>
+                p != null &&
+                (int.tryParse('${p['product_id'] ?? p['id'] ?? 0}') ?? 0) ==
+                    productId,
+            orElse: () => item.product,
+          )!;
+      final stock = _availableStock(latestProduct);
+      if (stock != null && stock <= 0) {
+        _cart.remove(productId);
+        _notifyCartChanged();
+        _showStockWarning('Món "${item.name}" vừa hết hàng.');
+        return;
+      }
+      if (stock != null && next > stock) {
+        _showStockWarning('Món "${item.name}" chỉ còn tối đa $stock phần.');
+        return;
+      }
+    }
     if (next <= 0) {
       _cart.remove(productId);
     } else if (next <= 999) {
@@ -261,10 +356,12 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               int.parse('${a['area_id'] ?? a['id']}'): '${a['area_name'] ?? ''}',
         };
         return Dialog(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680, maxHeight: 560),
             child: Padding(
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -286,7 +383,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'Chọn bàn trống hoặc bàn bạn đang ngồi để nhân viên phục vụ đúng vị trí.',
+                              'Chỉ chọn được các bàn đang trống để gọi món.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppTheme.textSecondary,
@@ -338,7 +435,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                               maxCrossAxisExtent: 175,
                               mainAxisSpacing: 12,
                               crossAxisSpacing: 12,
-                              mainAxisExtent: 110,
+                              mainAxisExtent: 124,
                             ),
                             itemCount: _tables.length,
                             itemBuilder: (_, index) {
@@ -349,9 +446,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                   0;
                               final status =
                                   '${table['status'] ?? ''}'.toUpperCase();
-                              final selectable =
-                                  status == 'AVAILABLE' || status == 'OCCUPIED';
-                              final isSelected = id == _selectedTableId;
+                              final selectable = status == 'AVAILABLE';
+                              final isSelected =
+                                  selectable && id == _selectedTableId;
                               final style = AppTheme.tableStatusStyle(status);
                               final areaId = int.tryParse('${table['area_id']}');
                               final areaLabel =
@@ -394,10 +491,12 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                             child: Text(
                                               'Bàn ${table['table_name'] ?? ''}',
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 14.5,
-                                                color: AppTheme.textPrimary,
+                                                color: selectable
+                                                    ? AppTheme.textPrimary
+                                                    : AppColors.textMuted,
                                               ),
                                             ),
                                           ),
@@ -499,6 +598,13 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     }
 
     var tableId = _selectedTableId;
+    final currentTable = _selectedTable;
+    if (tableId != null &&
+        (currentTable == null ||
+            '${currentTable['status'] ?? ''}'.toUpperCase() != 'AVAILABLE')) {
+      setState(() => _selectedTableId = null);
+      tableId = null;
+    }
     if (tableId == null) {
       tableId = await _openTablePickerDialog();
       if (tableId == null || !mounted) return;
@@ -529,6 +635,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           )
           .toList();
 
+      final clientToken =
+          await CustomerSessionStorage.getOrCreateClientToken();
       final response = await Api.createPublicOrder(
         tableId: tableId,
         items: itemsPayload,
@@ -536,9 +644,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         customerName: _customerNameController.text.trim(),
         customerPhone: phone,
         note: _orderNoteController.text.trim(),
+        clientToken: clientToken,
       );
 
       if (!mounted) return;
+      final serverToken = '${response['client_token'] ?? ''}'.trim();
+      if (serverToken.isNotEmpty) {
+        await CustomerSessionStorage.setClientToken(serverToken);
+      }
+
       Map<String, dynamic>? order;
       if (response['order'] is Map) {
         order = Map<String, dynamic>.from(response['order'] as Map);
@@ -551,8 +665,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           '${order?['order_code'] ?? response['order_code'] ?? response['id'] ?? ''}'
               .trim();
       if (code.isNotEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_lastOrderStorageKey, code);
+        await CustomerSessionStorage.setLastOrderCode(code);
         if (order != null) {
           _setTrackedOrder(order);
         } else {
@@ -613,13 +726,23 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if (_refreshingOrder) return;
     if (!silent && mounted) setState(() => _refreshingOrder = true);
     try {
-      final order = await Api.getPublicOrder(code);
+      final clientToken =
+          await CustomerSessionStorage.getOrCreateClientToken();
+      final order = await Api.getPublicOrder(code, clientToken: clientToken);
       if (!mounted) return;
       _setTrackedOrder(order);
     } catch (e) {
+      final msg = '$e';
+      if (silent &&
+          (msg.contains('Không tìm thấy đơn hàng') ||
+              msg.contains('khách hàng khác') ||
+              msg.contains('thiết bị'))) {
+        await _dismissTrackedOrder();
+        return;
+      }
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: AppTheme.danger, content: Text('$e')),
+          SnackBar(backgroundColor: AppTheme.danger, content: Text(msg)),
         );
       }
     } finally {
@@ -629,22 +752,22 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
   Future<void> _dismissTrackedOrder() async {
     _orderPollTimer?.cancel();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_lastOrderStorageKey);
+    await CustomerSessionStorage.clearLastOrderCode();
     if (mounted) setState(() => _activeOrder = null);
   }
 
   Future<void> _openOrderLookupDialog() async {
+    final ownedCodes = await CustomerSessionStorage.getOwnedOrderCodes();
+    if (!mounted) return;
     final code = await showDialog<String>(
       context: context,
-      builder: (_) => const _OrderLookupDialog(),
+      builder: (_) => _OrderLookupDialog(ownedCodes: ownedCodes),
     );
     if (code != null && code.isNotEmpty) {
+      final previousOrder = _activeOrder;
       await _fetchTrackedOrder(code);
-      final prefs = await SharedPreferences.getInstance();
-      if (_activeOrder != null) {
-        await prefs.setString(
-          _lastOrderStorageKey,
+      if (_activeOrder != null && !identical(_activeOrder, previousOrder)) {
+        await CustomerSessionStorage.setLastOrderCode(
           '${_activeOrder!['order_code'] ?? code}',
         );
       }
@@ -873,36 +996,24 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final order = _activeOrder;
     if (order == null) return const SizedBox.shrink();
 
-    final status = '${order['status'] ?? 'OPEN'}'.toUpperCase();
-    final style = AppTheme.orderStatusStyle(status);
     final items = (order['items'] as List?) ?? const <dynamic>[];
     final code = '${order['order_code'] ?? order['order_id'] ?? ''}';
-    final rawTable = '${order['table_name'] ?? ''}'.trim();
-    final tableName = rawTable.isEmpty ? 'Tại quán' : 'Bàn $rawTable';
-
-    final stepIndex = switch (status) {
-      'OPEN' => 0,
-      'CONFIRMED' => 1,
-      'PREPARING' => 2,
-      'SERVED' || 'COMPLETED' => 3,
-      _ => 0,
-    };
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: style.color.withValues(alpha: 0.45),
-          width: 1.3,
+          color: AppColors.primary.withValues(alpha: 0.38),
+          width: 1.2,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: style.color.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: AppColors.primary.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -911,81 +1022,27 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: style.background,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(Icons.timelapse_rounded, size: 15, color: style.color),
-                    const SizedBox(width: 6),
-                    Text(
-                      style.label,
-                      style: TextStyle(
-                        color: style.color,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Mã đơn: $code • $tableName',
-                  overflow: TextOverflow.ellipsis,
+                  'Mã đơn: $code',
                   style: const TextStyle(
-                    color: AppTheme.textPrimary,
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
+                    fontSize: 15,
                   ),
                 ),
               ),
               IconButton(
-                tooltip: 'Cập nhật ngay',
+                tooltip: 'Đóng',
                 visualDensity: VisualDensity.compact,
-                onPressed:
-                    _refreshingOrder ? null : () => _fetchTrackedOrder(code),
-                icon: _refreshingOrder
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.sync_rounded, size: 20),
-              ),
-              IconButton(
-                tooltip: 'Đóng khung theo dõi',
-                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: _dismissTrackedOrder,
                 icon: const Icon(Icons.close_rounded, size: 20),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (status == 'CANCELLED')
-            const Text(
-              'Đơn hàng đã được hủy. Vui lòng liên hệ nhân viên nếu cần hỗ trợ.',
-              style: TextStyle(color: AppTheme.danger, fontSize: 13),
-            )
-          else
-            Row(
-              children: <Widget>[
-                _orderStep('Đã gửi', 0, stepIndex),
-                _orderStepLine(stepIndex >= 1),
-                _orderStep('Đã nhận', 1, stepIndex),
-                _orderStepLine(stepIndex >= 2),
-                _orderStep('Đang làm', 2, stepIndex),
-                _orderStepLine(stepIndex >= 3),
-                _orderStep('Hoàn tất', 3, stepIndex),
-              ],
-            ),
           if (items.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -995,17 +1052,17 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 4,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.surfaceAlt,
+                        color: AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         '${it['product_name'] ?? ''} x${num.tryParse('${it['quantity']}')?.toStringAsFixed(0) ?? it['quantity']}',
                         style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textPrimary,
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1013,28 +1070,13 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               ],
             ),
           ],
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                const Text(
-                  'Tự động cập nhật định kỳ mỗi 6 giây',
-                  style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
-                ),
-                Text(
-                  'Tổng đơn: ${formatMoney(order['total_amount'])}',
-                  style: const TextStyle(
-                    color: AppTheme.primaryDark,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 12),
+          Text(
+            'Tổng đơn: ${formatMoney(order['total_amount'])}',
+            style: const TextStyle(
+              color: AppColors.primaryDark,
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
             ),
           ),
         ],
@@ -1042,57 +1084,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     );
   }
 
-  Widget _orderStep(String label, int index, int current) {
-    final active = current >= index;
-    return Flexible(
-      fit: FlexFit.tight,
-      child: Column(
-        children: <Widget>[
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: active ? AppTheme.primary : AppTheme.surfaceAlt,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: active ? AppTheme.primary : AppTheme.border,
-              ),
-            ),
-            child: Icon(
-              active ? Icons.check_rounded : Icons.circle,
-              size: active ? 13 : 6,
-              color: active ? Colors.white : AppTheme.textMuted,
-            ),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? AppTheme.textPrimary : AppTheme.textMuted,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _orderStepLine(bool active) => Expanded(
-        child: Container(
-          height: 2,
-          margin: const EdgeInsets.only(bottom: 16, left: 2, right: 2),
-          color: active ? AppTheme.primary : AppTheme.border,
-        ),
-      );
-
-  Widget _buildProductImage(Map<String, dynamic> product) {
-    final imageUrl = '${product['image_url'] ?? ''}'.trim();
+  Widget _buildProductImage(
+    Map<String, dynamic> product, {
+    double height = 118,
+  }) {
+    final imageUrl = Api.resolveMediaUrl(product['image_url']);
     final foodType = '${product['food_type'] ?? 'FOOD'}'.toUpperCase();
+    final stock = _availableStock(product);
+    final outOfStock = stock != null && stock <= 0;
+    final lowStock = stock != null && stock > 0 && stock <= 5;
     final placeholderIcon = switch (foodType) {
       'DRINK' => Icons.local_cafe_rounded,
       'OTHER' => Icons.bakery_dining_rounded,
@@ -1101,7 +1101,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
     Widget placeholder() => Container(
           width: double.infinity,
-          height: 118,
+          height: height,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: <Color>[AppTheme.primarySoft, AppTheme.surfaceAlt],
@@ -1112,22 +1112,181 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           ),
           child: Icon(
             placeholderIcon,
-            size: 40,
+            size: height > 150 ? 54 : 40,
             color: AppTheme.primary.withValues(alpha: 0.78),
           ),
         );
 
-    if (imageUrl.isEmpty) return placeholder();
+    final Widget baseImage = imageUrl.isEmpty
+        ? placeholder()
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: double.infinity,
+              height: height,
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => placeholder(),
+              ),
+            ),
+          );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
-        width: double.infinity,
-        height: 118,
-        child: Image.network(
-          imageUrl,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => placeholder(),
+    return Stack(
+      children: <Widget>[
+        Opacity(
+          opacity: outOfStock ? 0.48 : 1.0,
+          child: baseImage,
+        ),
+        if (outOfStock)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.danger,
+                borderRadius: AppRadius.pillAll,
+              ),
+              child: const Text(
+                'Hết hàng',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          )
+        else if (lowStock)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.warning,
+                borderRadius: AppRadius.pillAll,
+              ),
+              child: Text(
+                'Còn $stock',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openProductDetailDialog(Map<String, dynamic> product) {
+    final stock = _availableStock(product);
+    final outOfStock = stock != null && stock <= 0;
+    final desc = '${product['description'] ?? ''}'.trim();
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Stack(
+                  children: <Widget>[
+                    _buildProductImage(product, height: 210),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Material(
+                        color: Colors.black54,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${product['category_name'] ?? ''}',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${product['product_name'] ?? ''}',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (desc.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    desc,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      formatMoney(product['price']),
+                      style: const TextStyle(
+                        color: AppColors.primaryDark,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(
+                      height: 44,
+                      child: ElevatedButton.icon(
+                        onPressed: outOfStock
+                            ? null
+                            : () {
+                                _addToCart(product);
+                                Navigator.of(dialogCtx).pop();
+                              },
+                        icon: Icon(
+                          outOfStock ? Icons.block_rounded : Icons.add_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          outOfStock ? 'Hết hàng' : 'Thêm vào giỏ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -1138,21 +1297,28 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         int.tryParse('${product['product_id'] ?? product['id'] ?? 0}') ?? 0;
     final inCartQty = _cart[id]?.quantity ?? 0;
     final description = '${product['description'] ?? ''}'.trim();
+    final stock = _availableStock(product);
+    final outOfStock = stock != null && stock <= 0;
+    final reachedMax = stock != null && inCartQty >= stock;
 
     return Card(
+      color: outOfStock ? AppColors.surface.withValues(alpha: 0.92) : null,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _buildProductImage(product),
+            GestureDetector(
+              onTap: () => _openProductDetailDialog(product),
+              child: _buildProductImage(product),
+            ),
             const SizedBox(height: 10),
             Text(
               '${product['category_name'] ?? ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppTheme.primary,
+              style: TextStyle(
+                color: outOfStock ? AppColors.textMuted : AppTheme.primary,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -1162,8 +1328,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               '${product['product_name'] ?? ''}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: outOfStock
+                    ? AppColors.textSecondary
+                    : AppTheme.textPrimary,
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
                 height: 1.25,
@@ -1183,16 +1351,54 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             ],
             const Spacer(),
             const SizedBox(height: 8),
-            Text(
-              formatMoney(product['price']),
-              style: const TextStyle(
-                color: AppTheme.primaryDark,
-                fontSize: 15.5,
-                fontWeight: FontWeight.w800,
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    formatMoney(product['price']),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: outOfStock
+                          ? AppColors.textMuted
+                          : AppTheme.primaryDark,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (stock != null && stock > 5)
+                  Text(
+                    'Còn $stock',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
-            if (inCartQty == 0)
+            if (outOfStock)
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton.icon(
+                  onPressed: null,
+                  style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: AppColors.surfaceAlt,
+                    disabledForegroundColor: AppColors.textMuted,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  icon: const Icon(Icons.block_rounded, size: 17),
+                  label: const Text(
+                    'Hết hàng',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              )
+            else if (inCartQty == 0)
               SizedBox(
                 width: double.infinity,
                 height: 44,
@@ -1245,11 +1451,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                         minWidth: 42,
                         minHeight: 42,
                       ),
-                      onPressed: () => _changeCartQty(id, 1),
-                      icon: const Icon(
+                      onPressed: reachedMax
+                          ? null
+                          : () => _changeCartQty(id, 1),
+                      icon: Icon(
                         Icons.add_rounded,
                         size: 20,
-                        color: AppTheme.primaryDark,
+                        color: reachedMax
+                            ? AppColors.textMuted
+                            : AppTheme.primaryDark,
                       ),
                     ),
                   ],
@@ -1567,9 +1777,18 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                 ),
                               ),
                             ),
-                            _qtyButton(
-                              Icons.add_rounded,
-                              () => _changeCartQty(item.productId, 1),
+                            Builder(
+                              builder: (_) {
+                                final stock = _availableStock(item.product);
+                                final reachedMax =
+                                    stock != null && item.quantity >= stock;
+                                return _qtyButton(
+                                  Icons.add_rounded,
+                                  reachedMax
+                                      ? null
+                                      : () => _changeCartQty(item.productId, 1),
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -1696,18 +1915,22 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     );
   }
 
-  Widget _qtyButton(IconData icon, VoidCallback onPressed) => InkWell(
+  Widget _qtyButton(IconData icon, VoidCallback? onPressed) => InkWell(
         onTap: onPressed,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: AppTheme.surface,
+            color: onPressed == null ? AppColors.surfaceAlt : AppTheme.surface,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppTheme.border),
           ),
-          child: Icon(icon, size: 20, color: AppTheme.textPrimary),
+          child: Icon(
+            icon,
+            size: 20,
+            color: onPressed == null ? AppColors.textMuted : AppTheme.textPrimary,
+          ),
         ),
       );
 
@@ -1809,14 +2032,14 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                         borderRadius: BorderRadius.circular(16),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 14,
+                            horizontal: 14,
+                            vertical: 13,
                           ),
                           child: Row(
                             children: <Widget>[
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                                  horizontal: 9,
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
@@ -1828,11 +2051,11 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   formatMoney(_cartTotal),
@@ -1841,21 +2064,29 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 16,
+                                    fontSize: 15.5,
                                   ),
                                 ),
                               ),
-                              const Text(
-                                'Xem giỏ hàng',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
+                              const SizedBox(width: 6),
+                              const Flexible(
+                                flex: 0,
+                                child: Text(
+                                  'Giỏ hàng',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 2),
                               const Icon(
                                 Icons.keyboard_arrow_up_rounded,
                                 color: Colors.white,
+                                size: 20,
                               ),
                             ],
                           ),
@@ -1994,7 +2225,8 @@ class _CartItemNoteDialogState extends State<_CartItemNoteDialog> {
 }
 
 class _OrderLookupDialog extends StatefulWidget {
-  const _OrderLookupDialog();
+  final List<String> ownedCodes;
+  const _OrderLookupDialog({this.ownedCodes = const <String>[]});
 
   @override
   State<_OrderLookupDialog> createState() => _OrderLookupDialogState();
@@ -2012,19 +2244,68 @@ class _OrderLookupDialogState extends State<_OrderLookupDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Tra cứu đơn đã đặt'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Mã đơn hàng',
-          hintText: 'Ví dụ: KH-1796... hoặc ID đơn',
-          prefixIcon: Icon(Icons.receipt_long_rounded),
+      title: const Text('Đơn của bạn trên máy này'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'Để bảo mật riêng tư, mỗi mã đơn chỉ xem được trên đúng thiết bị / cửa sổ đã đặt đơn đó.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              if (widget.ownedCodes.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 12),
+                const Text(
+                  'Chạm để mở lại đơn vừa đặt:',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final String code in widget.ownedCodes)
+                      ActionChip(
+                        avatar: const Icon(Icons.receipt_rounded, size: 16),
+                        label: Text(
+                          code,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        onPressed: () {
+                          FocusScope.of(context).unfocus();
+                          Navigator.of(context).pop(code);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                autofocus: widget.ownedCodes.isEmpty,
+                decoration: const InputDecoration(
+                  labelText: 'Mã đơn hàng của bạn',
+                  hintText: 'Ví dụ: KH-5823',
+                  prefixIcon: Icon(Icons.receipt_long_rounded),
+                ),
+                onSubmitted: (val) {
+                  FocusScope.of(context).unfocus();
+                  Navigator.of(context).pop(val.trim());
+                },
+              ),
+            ],
+          ),
         ),
-        onSubmitted: (val) {
-          FocusScope.of(context).unfocus();
-          Navigator.of(context).pop(val.trim());
-        },
       ),
       actions: <Widget>[
         TextButton(
@@ -2039,7 +2320,7 @@ class _OrderLookupDialogState extends State<_OrderLookupDialog> {
             FocusScope.of(context).unfocus();
             Navigator.of(context).pop(_controller.text.trim());
           },
-          child: const Text('Tra cứu'),
+          child: const Text('Xem đơn'),
         ),
       ],
     );

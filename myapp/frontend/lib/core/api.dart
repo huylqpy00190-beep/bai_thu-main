@@ -231,6 +231,7 @@ class Api {
     String? customerName,
     String? customerPhone,
     String? note,
+    String? clientToken,
   }) async {
     final payload = <String, dynamic>{
       'table_id': tableId,
@@ -240,21 +241,90 @@ class Api {
     final cleanName = customerName?.trim() ?? '';
     final cleanPhone = customerPhone?.trim() ?? '';
     final cleanNote = note?.trim() ?? '';
+    final cleanToken = clientToken?.trim() ?? '';
     if (cleanName.isNotEmpty) payload['customer_name'] = cleanName;
     if (cleanPhone.isNotEmpty) payload['customer_phone'] = cleanPhone;
     if (cleanNote.isNotEmpty) payload['note'] = cleanNote;
+    if (cleanToken.isNotEmpty) payload['client_token'] = cleanToken;
 
     final data = await publicPost('/public/orders', payload);
     return _asMap(data, 'Phản hồi gửi yêu cầu gọi món không hợp lệ.');
   }
 
-  static Future<Map<String, dynamic>> getPublicOrder(Object orderIdOrCode) async {
+  static Future<Map<String, dynamic>> createPosOrder({
+    required int tableId,
+    required List<Map<String, dynamic>> items,
+    String? note,
+    int? checkoutMethodId,
+  }) async {
+    final payload = <String, dynamic>{
+      'table_id': tableId,
+      'items': items,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      if (checkoutMethodId != null && checkoutMethodId > 0)
+        'checkout_method_id': checkoutMethodId,
+    };
+    final data = await post('/orders', payload);
+    return _asMap(data, 'Phản hồi lưu đơn POS không hợp lệ.');
+  }
+
+  static Future<Map<String, dynamic>> getPublicOrder(
+    Object orderIdOrCode, {
+    String? clientToken,
+  }) async {
     final raw = '$orderIdOrCode'.trim();
     if (raw.isEmpty) {
       throw 'Vui lòng nhập mã đơn hàng cần tra cứu.';
     }
     final encoded = Uri.encodeComponent(raw);
-    final data = await publicGet('/public/orders/$encoded');
+    final cleanToken = clientToken?.trim() ?? '';
+    final data = await publicGet(
+      '/public/orders/$encoded',
+      queryParameters: cleanToken.isEmpty
+          ? null
+          : <String, String>{'client_token': cleanToken},
+    );
     return _asMap(data, 'Không đọc được trạng thái đơn hàng.');
+  }
+
+  static Future<Map<String, dynamic>> getOrderDetail(Object orderIdOrCode) async {
+    final raw = '$orderIdOrCode'.trim();
+    if (raw.isEmpty) {
+      throw 'Thiếu mã đơn hàng.';
+    }
+    final encoded = Uri.encodeComponent(raw);
+    final data = await get('/public/orders/$encoded');
+    return _asMap(data, 'Không đọc được chi tiết đơn hàng.');
+  }
+
+  static String resolveMediaUrl(Object? rawUrl) {
+    final raw = '${rawUrl ?? ''}'.trim();
+    if (raw.isEmpty) return '';
+    if (raw.startsWith('http://') ||
+        raw.startsWith('https://') ||
+        raw.startsWith('data:image/')) {
+      return raw;
+    }
+    if (raw.startsWith('/')) {
+      final b = base;
+      return b.endsWith('/') ? '${b.substring(0, b.length - 1)}$raw' : '$b$raw';
+    }
+    return raw;
+  }
+
+  static Future<String> uploadProductImage({
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    final res = await post('/uploads/image', <String, dynamic>{
+      'filename': filename,
+      'data_base64': base64Encode(bytes),
+    });
+    final map = _asMap(res, 'Phản hồi tải ảnh lên không hợp lệ.');
+    final url = '${map['url'] ?? ''}'.trim();
+    if (url.isEmpty) {
+      throw 'Máy chủ không trả về đường dẫn hình ảnh.';
+    }
+    return url;
   }
 }

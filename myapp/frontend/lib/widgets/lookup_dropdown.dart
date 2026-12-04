@@ -45,7 +45,7 @@ class LookupDropdown extends StatelessWidget {
         DropdownMenuItem<int?>(
           value: parsedId,
           child: Text(
-            itemText.isEmpty ? '#$parsedId' : '$itemText (#$parsedId)',
+            itemText.isEmpty ? '#$parsedId' : itemText,
             overflow: TextOverflow.ellipsis,
           ),
         ),

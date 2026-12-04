@@ -70,7 +70,8 @@ void notifyPos(String type, [Map<String, dynamic>? extra]) {
 const Map<String, String> _corsHeaders = <String, String>{
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'Origin, Content-Type, Authorization, Accept',
+  'access-control-allow-headers':
+      'Origin, Content-Type, Authorization, Accept, X-Client-Token',
 };
 
 Middleware cors() => (Handler inner) => (Request req) async {
@@ -450,6 +451,7 @@ Future<void> initDatabase(Db db) async {
       total_amount DECIMAL(15,2) DEFAULT 0,
       status ENUM('OPEN','CONFIRMED','PREPARING','SERVED','COMPLETED','CANCELLED') DEFAULT 'OPEN',
       note TEXT,
+      client_token VARCHAR(100) NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       completed_at DATETIME NULL,
       INDEX (order_code),
@@ -686,6 +688,7 @@ Future<void> initDatabase(Db db) async {
     'updated_at',
     'DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
   );
+  await _ensureColumn(db, 'orders', 'client_token', 'VARCHAR(100) NULL');
 
   print('Đã tạo/kiểm tra ${tables.length} bảng');
 }
@@ -1107,14 +1110,49 @@ Future<void> main() async {
 
   final router = Router();
 
-  Future<Map<String, dynamic>?> loadOrderSnapshot(String idOrCode) async {
+  // Tự động rút gọn các mã đơn cũ quá dài (trên 14 ký tự) thành dạng ngắn gọn
+  try {
+    await db.exec('''
+      UPDATE orders
+      SET order_code = CONCAT(
+        CASE
+          WHEN UPPER(order_code) LIKE 'KH-DB-%' THEN 'KH-DB-'
+          WHEN UPPER(order_code) LIKE 'KH-%' THEN 'KH-'
+          ELSE 'POS-'
+        END,
+        LPAD(order_id, 4, '0')
+      )
+      WHERE CHAR_LENGTH(order_code) > 14
+    ''');
+  } catch (_) {}
+
+  Future<String> generateShortOrderCode(String prefix) async {
+    final rng = Random();
+    for (var attempt = 0; attempt < 15; attempt++) {
+      final numPart = attempt < 10
+          ? (rng.nextInt(9000) + 1000).toString()
+          : (rng.nextInt(900000) + 100000).toString();
+      final candidate = '$prefix-$numPart';
+      final exists = await db.q(
+        'SELECT 1 FROM orders WHERE order_code = ? LIMIT 1',
+        <Object?>[candidate],
+      );
+      if (exists.isEmpty) return candidate;
+    }
+    return '$prefix-${DateTime.now().millisecondsSinceEpoch % 1000000}';
+  }
+
+  Future<Map<String, dynamic>?> loadOrderSnapshot(
+    String idOrCode, {
+    bool includeClientToken = false,
+  }) async {
     final numericId = int.tryParse(idOrCode);
-    final orders = numericId != null
+    var orders = numericId != null
         ? await db.q(
             '''SELECT o.order_id AS id, o.order_id, o.order_code, o.table_id,
                       o.cashier_id, t.table_name, a.area_name, o.subtotal,
                       o.tax_amount, o.discount_amount, o.total_amount, o.status,
-                      o.note, o.created_at, o.completed_at
+                      o.note, o.client_token, o.created_at, o.completed_at
                FROM orders o
                LEFT JOIN dining_tables t ON t.table_id = o.table_id
                LEFT JOIN table_areas a ON a.area_id = t.area_id
@@ -1126,17 +1164,35 @@ Future<void> main() async {
             '''SELECT o.order_id AS id, o.order_id, o.order_code, o.table_id,
                       o.cashier_id, t.table_name, a.area_name, o.subtotal,
                       o.tax_amount, o.discount_amount, o.total_amount, o.status,
-                      o.note, o.created_at, o.completed_at
+                      o.note, o.client_token, o.created_at, o.completed_at
                FROM orders o
                LEFT JOIN dining_tables t ON t.table_id = o.table_id
                LEFT JOIN table_areas a ON a.area_id = t.area_id
-               WHERE o.order_code = ?
+               WHERE UPPER(o.order_code) = UPPER(?)
                LIMIT 1''',
             <Object?>[idOrCode],
           );
 
+    if (orders.isEmpty && numericId != null) {
+      orders = await db.q(
+        '''SELECT o.order_id AS id, o.order_id, o.order_code, o.table_id,
+                  o.cashier_id, t.table_name, a.area_name, o.subtotal,
+                  o.tax_amount, o.discount_amount, o.total_amount, o.status,
+                  o.note, o.client_token, o.created_at, o.completed_at
+           FROM orders o
+           LEFT JOIN dining_tables t ON t.table_id = o.table_id
+           LEFT JOIN table_areas a ON a.area_id = t.area_id
+           WHERE o.order_code IN (?, ?, ?)
+           LIMIT 1''',
+        <Object?>['KH-$idOrCode', 'POS-$idOrCode', 'KH-DB-$idOrCode'],
+      );
+    }
+
     if (orders.isEmpty) return null;
     final order = toJson(orders.first);
+    if (!includeClientToken) {
+      order.remove('client_token');
+    }
     final items = await db.q(
       '''SELECT order_item_id AS id, order_item_id, product_id, product_name,
                 quantity, unit_price, tax_percent, discount_amount,
@@ -1583,9 +1639,7 @@ Future<void> main() async {
       }
 
       final totalAmount = _roundMoney(subtotal + taxAmount);
-      final randomSuffix = Random().nextInt(900) + 100;
-      final orderCode =
-          'POS-${DateTime.now().millisecondsSinceEpoch}-$randomSuffix';
+      final orderCode = await generateShortOrderCode('POS');
 
       final createdOrderId = await db.transaction((DbTx tx) async {
         final tableRows = await tx.q(
@@ -2488,6 +2542,14 @@ Future<void> main() async {
       final customerName = (body['customer_name'] ?? '').toString().trim();
       final customerPhone = (body['customer_phone'] ?? '').toString().trim();
       final note = (body['note'] ?? '').toString().trim();
+      final rawClientToken =
+          (body['client_token'] ?? r.headers['x-client-token'] ?? '')
+              .toString()
+              .trim();
+      final clientToken =
+          RegExp(r'^[A-Za-z0-9_-]{8,100}$').hasMatch(rawClientToken)
+              ? rawClientToken
+              : 'ct_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(900000) + 100000}';
 
       if (customerName.length > 150) {
         return js(400, <String, String>{
@@ -2596,7 +2658,7 @@ Future<void> main() async {
             parsedItems.map((e) => e['product_id'] as int).toSet().toList();
         final placeholders = uniqueIds.map((_) => '?').join(',');
         final productRows = await db.q(
-          '''SELECT p.product_id, p.product_name, p.price, p.is_available,
+          '''SELECT p.product_id, p.product_name, p.price, p.stock_quantity, p.is_available,
                     COALESCE(c.is_active, TRUE) AS category_active,
                     COALESCE(t.tax_percent, 0) AS tax_percent
              FROM products p
@@ -2610,6 +2672,34 @@ Future<void> main() async {
           for (final row in productRows)
             int.parse('${row['product_id']}'): row,
         };
+
+        final requestedByProduct = <int, double>{};
+        for (final item in parsedItems) {
+          final pid = item['product_id'] as int;
+          final q = item['quantity'] as double;
+          requestedByProduct[pid] = (requestedByProduct[pid] ?? 0) + q;
+        }
+
+        for (final entry in requestedByProduct.entries) {
+          final product = productMap[entry.key];
+          if (product == null) continue;
+          final stockQty =
+              double.tryParse('${product['stock_quantity'] ?? 0}') ?? 0;
+          if (stockQty <= 0) {
+            return js(400, <String, String>{
+              'error': 'Món "${product['product_name']}" hiện đã hết hàng',
+            });
+          }
+          if (entry.value > stockQty) {
+            final stockLabel = stockQty == stockQty.roundToDouble()
+                ? stockQty.toInt().toString()
+                : '$stockQty';
+            return js(400, <String, String>{
+              'error':
+                  'Món "${product['product_name']}" chỉ còn $stockLabel phần trong kho',
+            });
+          }
+        }
 
         for (final item in parsedItems) {
           final productId = item['product_id'] as int;
@@ -2649,10 +2739,8 @@ Future<void> main() async {
       }
 
       final totalAmount = _roundMoney(subtotal + taxAmount);
-      final randomSuffix = Random().nextInt(900) + 100;
       final prefix = orderType == 'RESERVATION' ? 'KH-DB' : 'KH';
-      final orderCode =
-          '$prefix-${DateTime.now().millisecondsSinceEpoch}-$randomSuffix';
+      final orderCode = await generateShortOrderCode(prefix);
 
       final noteParts = <String>[
         orderType == 'RESERVATION' ? '[KHÁCH ĐẶT BÀN]' : '[KHÁCH TẠI BÀN]',
@@ -2676,6 +2764,9 @@ Future<void> main() async {
         }
         if (orderType == 'RESERVATION' && tableStatus != 'AVAILABLE') {
           throw 'TABLE_NOT_AVAILABLE_FOR_RESERVATION';
+        }
+        if (orderType == 'DINE_IN' && tableStatus == 'OCCUPIED') {
+          throw 'TABLE_OCCUPIED';
         }
         if (orderType == 'DINE_IN' && tableStatus == 'RESERVED') {
           throw 'TABLE_RESERVED';
@@ -2703,8 +2794,8 @@ Future<void> main() async {
         final orderId = await tx.exec(
           '''INSERT INTO orders(
                order_code, table_id, customer_id, cashier_id,
-               subtotal, tax_amount, discount_amount, total_amount, status, note
-             ) VALUES(?, ?, ?, ?, ?, ?, 0, ?, 'OPEN', ?)''',
+               subtotal, tax_amount, discount_amount, total_amount, status, note, client_token
+             ) VALUES(?, ?, ?, ?, ?, ?, 0, ?, 'OPEN', ?, ?)''',
           <Object?>[
             orderCode,
             tableId,
@@ -2714,6 +2805,7 @@ Future<void> main() async {
             taxAmount,
             totalAmount,
             combinedNote,
+            clientToken,
           ],
         );
 
@@ -2786,6 +2878,7 @@ Future<void> main() async {
         'id': createdOrderId,
         'order_id': createdOrderId,
         'order_code': orderCode,
+        'client_token': clientToken,
         'message': orderType == 'RESERVATION'
             ? 'Đã gửi yêu cầu đặt bàn thành công'
             : 'Đã gửi yêu cầu gọi món thành công',
@@ -2803,6 +2896,11 @@ Future<void> main() async {
       if (e == 'TABLE_NOT_AVAILABLE_FOR_RESERVATION') {
         return js(409, <String, String>{
           'error': 'Bàn này hiện không trống để đặt trước',
+        });
+      }
+      if (e == 'TABLE_OCCUPIED') {
+        return js(409, <String, String>{
+          'error': 'Bàn này đang có khách ngồi, vui lòng chọn bàn trống khác',
         });
       }
       if (e == 'TABLE_RESERVED') {
@@ -2825,9 +2923,26 @@ Future<void> main() async {
       if (!RegExp(r'^[A-Za-z0-9_-]{1,50}$').hasMatch(cleanId)) {
         return js(400, <String, String>{'error': 'Mã đơn hàng không hợp lệ'});
       }
-      final order = await loadOrderSnapshot(cleanId);
+      final order =
+          await loadOrderSnapshot(cleanId, includeClientToken: true);
       if (order == null) {
         return js(404, <String, String>{'error': 'Không tìm thấy đơn hàng'});
+      }
+      final storedToken = '${order.remove('client_token') ?? ''}'.trim();
+      final staffUser = _tryVerifyBearerToken(r);
+      if (staffUser == null) {
+        final reqToken = (r.url.queryParameters['client_token'] ??
+                r.headers['x-client-token'] ??
+                '')
+            .trim();
+        if (reqToken.isEmpty ||
+            storedToken.isEmpty ||
+            reqToken != storedToken) {
+          return js(403, <String, String>{
+            'error':
+                'Mã đơn này thuộc về khách hàng khác, bạn không thể xem trên thiết bị này.',
+          });
+        }
       }
       return js(200, order);
     } catch (e) {
@@ -2836,6 +2951,84 @@ Future<void> main() async {
         'error': 'Không tải được thông tin đơn hàng',
       });
     }
+  });
+
+  // 6. Tải ảnh món ăn lên & phục vụ ảnh công khai cho khách xem
+  final uploadsDir = Directory(
+    '${env['BACKUP_DIR'] ?? '/backups'}/uploads',
+  );
+  await uploadsDir.create(recursive: true);
+
+  router.post('/uploads/image', (Request r) async {
+    if (!await canWrite(r, db, 'products')) {
+      return js(403, <String, String>{
+        'error': 'Không đủ quyền tải ảnh mặt hàng',
+      });
+    }
+    try {
+      final body = await readJson(r);
+      final rawName = '${body['filename'] ?? 'dish.jpg'}'.trim().toLowerCase();
+      String rawBase64 = '${body['data_base64'] ?? ''}'.trim();
+      if (rawBase64.isEmpty) {
+        return js(400, <String, String>{'error': 'Thiếu dữ liệu hình ảnh'});
+      }
+      if (rawBase64.contains(',')) {
+        rawBase64 = rawBase64.split(',').last.trim();
+      }
+      final bytes = base64Decode(rawBase64);
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        return js(400, <String, String>{
+          'error': 'Kích thước ảnh tối đa 5MB',
+        });
+      }
+      String ext = 'jpg';
+      if (rawName.endsWith('.png')) {
+        ext = 'png';
+      } else if (rawName.endsWith('.webp')) {
+        ext = 'webp';
+      } else if (rawName.endsWith('.gif')) {
+        ext = 'gif';
+      } else if (rawName.endsWith('.jpeg')) {
+        ext = 'jpeg';
+      }
+      final fileName =
+          'dish_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(9000) + 1000}.$ext';
+      final file = File('${uploadsDir.path}/$fileName');
+      await file.writeAsBytes(bytes, flush: true);
+      return js(201, <String, String>{
+        'url': '/public/uploads/$fileName',
+      });
+    } catch (e) {
+      return js(400, <String, String>{'error': 'Không tải lên được ảnh: $e'});
+    }
+  });
+
+  router.get('/public/uploads/<name>', (Request r, String name) async {
+    final safeName = name.trim();
+    if (!RegExp(r'^[a-zA-Z0-9._-]{1,120}$').hasMatch(safeName) ||
+        safeName.contains('..')) {
+      return js(400, <String, String>{'error': 'Tên file ảnh không hợp lệ'});
+    }
+    final file = File('${uploadsDir.path}/$safeName');
+    if (!await file.exists()) {
+      return js(404, <String, String>{'error': 'Không tìm thấy ảnh'});
+    }
+    final lower = safeName.toLowerCase();
+    final contentType = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp')
+            ? 'image/webp'
+            : lower.endsWith('.gif')
+                ? 'image/gif'
+                : 'image/jpeg';
+    final bytes = await file.readAsBytes();
+    return Response.ok(
+      bytes,
+      headers: <String, String>{
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=86400',
+      },
+    );
   });
 
   // ---------- CHẠY SERVER ----------

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/api.dart';
 import '../core/app_theme.dart';
 import '../core/format.dart';
@@ -91,23 +92,23 @@ class _CrudPageState extends State<CrudPage> {
 
   static const List<MapEntry<String, String>> _foodTypeOptions =
       <MapEntry<String, String>>[
-        MapEntry<String, String>('FOOD', 'Đồ ăn (FOOD)'),
-        MapEntry<String, String>('DRINK', 'Đồ uống (DRINK)'),
-        MapEntry<String, String>('OTHER', 'Khác (OTHER)'),
+        MapEntry<String, String>('FOOD', 'Đồ ăn'),
+        MapEntry<String, String>('DRINK', 'Đồ uống'),
+        MapEntry<String, String>('OTHER', 'Khác'),
       ];
 
   static const List<MapEntry<String, String>> _discountTypeOptions =
       <MapEntry<String, String>>[
-        MapEntry<String, String>('PERCENT', 'Theo phần trăm % (PERCENT)'),
-        MapEntry<String, String>('AMOUNT', 'Số tiền cố định đ (AMOUNT)'),
+        MapEntry<String, String>('PERCENT', 'Giảm theo phần trăm (%)'),
+        MapEntry<String, String>('AMOUNT', 'Giảm số tiền cố định (đ)'),
       ];
 
   static const List<MapEntry<String, String>> _tableStatusOptions =
       <MapEntry<String, String>>[
-        MapEntry<String, String>('AVAILABLE', 'Bàn trống (AVAILABLE)'),
-        MapEntry<String, String>('OCCUPIED', 'Đang có khách (OCCUPIED)'),
-        MapEntry<String, String>('RESERVED', 'Đã đặt trước (RESERVED)'),
-        MapEntry<String, String>('DISABLED', 'Tạm ngưng (DISABLED)'),
+        MapEntry<String, String>('AVAILABLE', 'Bàn trống'),
+        MapEntry<String, String>('OCCUPIED', 'Đang có khách'),
+        MapEntry<String, String>('RESERVED', 'Đã đặt trước'),
+        MapEntry<String, String>('DISABLED', 'Tạm ngưng'),
       ];
 
   @override
@@ -277,10 +278,10 @@ class _CrudPageState extends State<CrudPage> {
     if (key == 'product_id') return 'Chọn mặt hàng cần hiển thị';
     if (key == 'method_name') return 'Ví dụ: Tiền mặt, Chuyển khoản QR, Thẻ...';
     if (key == 'start_time' || key == 'end_time') {
-      return 'Nhập giờ 00:00–23:59, ví dụ 11:00 hoặc 14:30';
+      return 'Nhấn biểu tượng đồng hồ hoặc nhập giờ (ví dụ 11:00)';
     }
     if (key == 'weekdays') {
-      return 'Ví dụ: 1,2,3,4,5 (Thứ 2=1 … Thứ 7=6, Chủ nhật=7)';
+      return 'Chạm vào các thứ trong tuần để bật/tắt ngày áp dụng';
     }
     if (key == 'discount_percent') return 'Từ 0 đến 100, ví dụ 15';
     if (key == 'food_type') {
@@ -299,7 +300,7 @@ class _CrudPageState extends State<CrudPage> {
       return 'Chọn trạng thái hiện tại của bàn';
     }
     if (key == 'start_date' || key == 'end_date') {
-      return 'Định dạng YYYY-MM-DD, nhấn biểu tượng lịch để chọn nhanh';
+      return 'Nhấn biểu tượng lịch để chọn ngày nhanh';
     }
     if (key == 'email') return 'Ví dụ: khachhang@cuahang.vn';
     if (key == 'phone') return 'Nhập số điện thoại từ 8–15 chữ số';
@@ -548,6 +549,69 @@ class _CrudPageState extends State<CrudPage> {
     }
   }
 
+  Future<void> _pickTimeInto(
+    BuildContext dialogContext,
+    TextEditingController ctrl,
+  ) async {
+    TimeOfDay initial = const TimeOfDay(hour: 11, minute: 0);
+    final RegExpMatch? match = RegExp(
+      r'^(\d{1,2}):(\d{1,2})',
+    ).firstMatch(ctrl.text.trim());
+    if (match != null) {
+      final int? h = int.tryParse(match.group(1)!);
+      final int? m = int.tryParse(match.group(2)!);
+      if (h != null && m != null && h <= 23 && m <= 59) {
+        initial = TimeOfDay(hour: h, minute: m);
+      }
+    }
+    final TimeOfDay? picked = await showTimePicker(
+      context: dialogContext,
+      initialTime: initial,
+      helpText: 'CHỌN GIỜ ÁP DỤNG',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn giờ',
+    );
+    if (picked != null) {
+      ctrl.text =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}:00';
+    }
+  }
+
+  static const List<MapEntry<int, String>> _weekdayChipItems =
+      <MapEntry<int, String>>[
+        MapEntry<int, String>(1, 'T2'),
+        MapEntry<int, String>(2, 'T3'),
+        MapEntry<int, String>(3, 'T4'),
+        MapEntry<int, String>(4, 'T5'),
+        MapEntry<int, String>(5, 'T6'),
+        MapEntry<int, String>(6, 'T7'),
+        MapEntry<int, String>(7, 'CN'),
+      ];
+
+  String _formatWeekdaysDisplay(String raw) {
+    final List<int>? days = _parseWeekdays(raw);
+    if (days == null || days.isEmpty) return raw;
+    if (days.length == 7) return 'Cả tuần';
+    if (days.length == 5 &&
+        days[0] == 1 &&
+        days[1] == 2 &&
+        days[2] == 3 &&
+        days[3] == 4 &&
+        days[4] == 5) {
+      return 'T2 – T6';
+    }
+    const Map<int, String> names = <int, String>{
+      1: 'T2',
+      2: 'T3',
+      3: 'T4',
+      4: 'T5',
+      5: 'T6',
+      6: 'T7',
+      7: 'CN',
+    };
+    return days.map((int d) => names[d] ?? '$d').join(', ');
+  }
+
   Widget _buildEditorField(
     BuildContext dialogContext,
     Col column,
@@ -619,8 +683,107 @@ class _CrudPageState extends State<CrudPage> {
       );
     }
 
+    if (column.key == 'image_url') {
+      return _ProductImagePickerField(
+        controller: fieldControllers[column.key]!,
+        onChanged: onRefreshDialog,
+      );
+    }
+
+    if (column.key == 'weekdays') {
+      final TextEditingController ctrl = fieldControllers[column.key]!;
+      return FormField<String>(
+        initialValue: ctrl.text,
+        validator: (_) => _validate(column.key, ctrl.text, fieldControllers),
+        builder: (FormFieldState<String> state) {
+          final Set<int> selectedDays =
+              (_parseWeekdays(ctrl.text) ?? const <int>[]).toSet();
+          final bool allSelected = selectedDays.length == 7;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      _cleanLabel(column.key),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () {
+                      ctrl.text = allSelected ? '1,2,3,4,5' : '1,2,3,4,5,6,7';
+                      state.didChange(ctrl.text);
+                      onRefreshDialog();
+                    },
+                    child: Text(
+                      allSelected ? 'Chỉ T2–T6' : 'Chọn cả tuần',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final MapEntry<int, String> d in _weekdayChipItems)
+                    FilterChip(
+                      label: Text(d.value),
+                      selected: selectedDays.contains(d.key),
+                      selectedColor: AppColors.primarySoft,
+                      checkmarkColor: AppColors.primaryDark,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: selectedDays.contains(d.key)
+                            ? AppColors.primaryDark
+                            : AppColors.textSecondary,
+                      ),
+                      onSelected: (bool next) {
+                        final Set<int> updated = Set<int>.from(selectedDays);
+                        if (next) {
+                          updated.add(d.key);
+                        } else {
+                          updated.remove(d.key);
+                        }
+                        final List<int> sorted = updated.toList()..sort();
+                        ctrl.text = sorted.join(',');
+                        state.didChange(ctrl.text);
+                        onRefreshDialog();
+                      },
+                    ),
+                ],
+              ),
+              if (state.errorText != null) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  state.errorText!,
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    }
+
     final bool isDateField =
         column.key == 'start_date' || column.key == 'end_date';
+    final bool isTimeField =
+        column.key == 'start_time' || column.key == 'end_time';
+    final bool isMultiline = column.key == 'description';
     final String? discountType = fieldControllers['discount_type']?.text
         .toUpperCase();
     String? suffixText;
@@ -638,6 +801,8 @@ class _CrudPageState extends State<CrudPage> {
 
     return TextFormField(
       controller: fieldControllers[column.key],
+      minLines: isMultiline ? 2 : 1,
+      maxLines: isMultiline ? 3 : 1,
       keyboardType: _numeric.contains(column.key)
           ? const TextInputType.numberWithOptions(decimal: true)
           : (column.key == 'email'
@@ -661,7 +826,19 @@ class _CrudPageState extends State<CrudPage> {
                 },
                 icon: const Icon(Icons.calendar_month_outlined, size: 20),
               )
-            : null,
+            : (isTimeField
+                  ? IconButton(
+                      tooltip: 'Chọn giờ trên đồng hồ',
+                      onPressed: () async {
+                        await _pickTimeInto(
+                          dialogContext,
+                          fieldControllers[column.key]!,
+                        );
+                        onRefreshDialog();
+                      },
+                      icon: const Icon(Icons.access_time_rounded, size: 20),
+                    )
+                  : null),
       ),
     );
   }
@@ -720,7 +897,10 @@ class _CrudPageState extends State<CrudPage> {
             final String value = entry.value.trim();
             if (value.isNotEmpty) {
               body[entry.key] = _normalize(entry.key, value);
-            } else if (entry.key == 'parent_id' || entry.key == 'tax_rate_id') {
+            } else if (entry.key == 'parent_id' ||
+                entry.key == 'tax_rate_id' ||
+                entry.key == 'image_url' ||
+                entry.key == 'description') {
               body[entry.key] = null;
             }
           }
@@ -778,7 +958,39 @@ class _CrudPageState extends State<CrudPage> {
     );
   }
 
+  Widget _buildProductThumb(Object? rawUrl, {double size = 42}) {
+    final resolved = Api.resolveMediaUrl(rawUrl);
+    Widget fallback() => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            Icons.restaurant_rounded,
+            size: size * 0.48,
+            color: AppColors.primary,
+          ),
+        );
+
+    if (resolved.isEmpty) return fallback();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        resolved,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback(),
+      ),
+    );
+  }
+
   Widget _renderCell(Col column, Map<String, dynamic> row) {
+    if (column.key == 'image_url') {
+      return _buildProductThumb(row['image_url'], size: 40);
+    }
     final dynamic raw = row[column.key];
     if (raw == null || '$raw'.trim().isEmpty) {
       return const Text('—', style: TextStyle(color: AppTheme.textMuted));
@@ -943,6 +1155,23 @@ class _CrudPageState extends State<CrudPage> {
       return AppStatusChip.fromStatus(st, showDot: true);
     }
 
+    if (column.key == 'weekdays') {
+      return Text(
+        _formatWeekdaysDisplay(text),
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+    }
+
+    if (column.key == 'start_time' || column.key == 'end_time') {
+      final String shortTime = text.endsWith(':00') && text.length == 8
+          ? text.substring(0, 5)
+          : text;
+      return Text(
+        shortTime,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+    }
+
     final int? lookupId = int.tryParse(text);
     final Map<int, String>? refMap = _lookupLabels[column.key];
     final String? lookupName = (lookupId != null && refMap != null)
@@ -950,7 +1179,7 @@ class _CrudPageState extends State<CrudPage> {
         : null;
     if (lookupName != null && lookupName.isNotEmpty) {
       return Text(
-        '$lookupName (#$lookupId)',
+        lookupName,
         style: const TextStyle(fontWeight: FontWeight.w600),
       );
     }
@@ -968,12 +1197,15 @@ class _CrudPageState extends State<CrudPage> {
     final List<Col> cols = widget.m.cols;
     Col? idCol;
     Col? primaryCol;
+    Col? imageCol;
     final List<Col> badgeCols = <Col>[];
     final List<Col> detailCols = <Col>[];
 
     for (final Col col in cols) {
       if ((col.key == 'id' || col.key == 'order_id') && idCol == null) {
         idCol = col;
+      } else if (col.key == 'image_url' && imageCol == null) {
+        imageCol = col;
       } else if (primaryCol == null) {
         primaryCol = col;
       } else if (_badgeKeys.contains(col.key) &&
@@ -988,6 +1220,9 @@ class _CrudPageState extends State<CrudPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md - 4),
       child: AppListCard(
+        leading: imageCol != null
+            ? _buildProductThumb(row[imageCol.key], size: 48)
+            : null,
         title: primaryCol != null
             ? _renderCell(primaryCol, row)
             : Text(widget.m.title),
@@ -1394,6 +1629,9 @@ class _CrudEditorDialogState extends State<_CrudEditorDialog> {
         if (column.key == 'status' && widget.menuPath == '/tables') {
           initialText = 'AVAILABLE';
         }
+        if (column.key == 'weekdays' && widget.menuPath == '/happy-hours') {
+          initialText = '1,2,3,4,5,6,7';
+        }
       }
       _ctrls[column.key] = TextEditingController(text: initialText);
     }
@@ -1584,6 +1822,313 @@ class _CrudDeleteReasonDialogState extends State<_CrudDeleteReasonDialog> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProductImagePickerField extends StatefulWidget {
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+
+  const _ProductImagePickerField({
+    required this.controller,
+    required this.onChanged,
+  });
+
+  @override
+  State<_ProductImagePickerField> createState() =>
+      _ProductImagePickerFieldState();
+}
+
+class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
+  static const List<MapEntry<String, String>> _sampleDishImages =
+      <MapEntry<String, String>>[
+    MapEntry<String, String>(
+      'Táo đỏ tươi',
+      'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Cam sành mọng nước',
+      'https://images.unsplash.com/photo-1547514701-42782101795e?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Phở bò truyền thống',
+      'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Cơm phần đặc biệt',
+      'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Gà rán giòn rụm',
+      'https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Trà trái cây tươi',
+      'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Cà phê sữa đá',
+      'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
+    ),
+    MapEntry<String, String>(
+      'Bánh ngọt tráng miệng',
+      'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=600&q=80',
+    ),
+  ];
+
+  String? _statusHint;
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      setState(
+        () => _statusHint = 'Bộ nhớ tạm đang trống, hãy sao chép link ảnh trước.',
+      );
+      return;
+    }
+    widget.controller.text = text;
+    setState(() => _statusHint = null);
+    widget.onChanged();
+  }
+
+  Future<void> _openSampleGallery() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final pickedUrl = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  child: Row(
+                    children: <Widget>[
+                      const Expanded(
+                        child: Text(
+                          'Chọn nhanh hình ảnh mẫu',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.all(14),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: 132,
+                    ),
+                    itemCount: _sampleDishImages.length,
+                    itemBuilder: (_, idx) {
+                      final entry = _sampleDishImages[idx];
+                      return InkWell(
+                        borderRadius: AppRadius.mdAll,
+                        onTap: () => Navigator.of(sheetCtx).pop(entry.value),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: AppRadius.mdAll,
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Expanded(
+                                child: Image.network(
+                                  entry.value,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const ColoredBox(
+                                    color: AppColors.surfaceAlt,
+                                    child: Icon(Icons.restaurant_rounded),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  entry.key,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (pickedUrl != null && mounted) {
+      widget.controller.text = pickedUrl;
+      setState(() => _statusHint = null);
+      widget.onChanged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = Api.resolveMediaUrl(widget.controller.text);
+
+    Widget placeholder() => Container(
+          height: 132,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                Icons.image_outlined,
+                size: 34,
+                color: AppColors.textMuted,
+              ),
+              SizedBox(height: 6),
+              Text(
+                'Chưa có hình ảnh món ăn',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const Text(
+          'Hình ảnh món ăn (hiển thị cho khách hàng)',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (resolved.isEmpty)
+          placeholder()
+        else
+          ClipRRect(
+            borderRadius: AppRadius.mdAll,
+            child: SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: Image.network(
+                resolved,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => placeholder(),
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, AppSpacing.minTouchTarget),
+              ),
+              onPressed: _openSampleGallery,
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: const Text('Chọn ảnh mẫu'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, AppSpacing.minTouchTarget),
+              ),
+              onPressed: _pasteFromClipboard,
+              icon: const Icon(Icons.content_paste_rounded, size: 18),
+              label: const Text('Dán link ảnh'),
+            ),
+            if (widget.controller.text.trim().isNotEmpty)
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                  minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                ),
+                onPressed: () {
+                  widget.controller.clear();
+                  setState(() => _statusHint = null);
+                  widget.onChanged();
+                },
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: const Text('Xóa ảnh'),
+              ),
+          ],
+        ),
+        if (_statusHint != null) ...<Widget>[
+          const SizedBox(height: 6),
+          Text(
+            _statusHint!,
+            style: const TextStyle(
+              color: AppColors.warning,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: widget.controller,
+          onChanged: (_) {
+            setState(() => _statusHint = null);
+            widget.onChanged();
+          },
+          decoration: const InputDecoration(
+            labelText: 'Đường dẫn hình ảnh (URL)',
+            hintText: 'https://...',
+            prefixIcon: Icon(Icons.link_rounded, size: 19),
+          ),
+        ),
+      ],
     );
   }
 }

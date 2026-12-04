@@ -777,6 +777,11 @@ void main() {
       await tester.tap(find.text('Thêm mới'));
       await tester.pumpAndSettle();
       expect(find.text('Thêm Mặt hàng'), findsOneWidget);
+      expect(
+        find.text('Hình ảnh món ăn (hiển thị cho khách hàng)'),
+        findsOneWidget,
+      );
+      expect(find.text('Chọn ảnh mẫu'), findsOneWidget);
       await tester.tap(find.text('Hủy'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -991,6 +996,293 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Đăng ký'), findsNothing);
       expect(find.text('Đăng nhập'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'CustomerHomePage khóa chọn món khi tồn kho hết (stock_quantity <= 0) và giới hạn số lượng theo tồn kho',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(360, 780));
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 1, 'category_name': 'Trái cây'},
+              ],
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'product_id': 1,
+                  'product_name': 'Táo đỏ',
+                  'category_id': 1,
+                  'category_name': 'Trái cây',
+                  'price': 10000,
+                  'stock_quantity': '0.00',
+                  'tax_percent': 8,
+                  'food_type': 'FOOD',
+                },
+                <String, dynamic>{
+                  'id': 2,
+                  'product_id': 2,
+                  'product_name': 'Cam sành',
+                  'category_id': 1,
+                  'category_name': 'Trái cây',
+                  'price': 15000,
+                  'stock_quantity': '2.00',
+                  'tax_percent': 8,
+                  'food_type': 'DRINK',
+                },
+              ],
+              'item_notes': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 1, 'area_name': 'Sảnh'},
+              ],
+              'tables': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'table_id': 1,
+                  'area_id': 1,
+                  'table_name': '1',
+                  'status': 'OCCUPIED',
+                },
+                <String, dynamic>{
+                  'id': 2,
+                  'table_id': 2,
+                  'area_id': 1,
+                  'table_name': '2',
+                  'status': 'AVAILABLE',
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.contains('/public/orders/')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'order_code': 'KH-999888',
+              'status': 'OPEN',
+              'total_amount': 16200,
+              'items': <Map<String, dynamic>>[
+                <String, dynamic>{'product_name': 'Cam sành', 'quantity': 1},
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '{}',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'customer_last_order_code': 'KH-999888',
+      });
+
+      await tester.pumpWidget(_wrapWithMaterial(const CustomerHomePage()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Khung đơn khách hàng chỉ hiện Mã đơn, Món đặt và Tổng đơn
+      expect(find.text('Mã đơn: KH-999888'), findsOneWidget);
+      expect(find.text('Cam sành x1'), findsOneWidget);
+      expect(find.textContaining('Tổng đơn:'), findsOneWidget);
+      expect(find.text('Đã gửi'), findsNothing);
+      expect(find.text('Tự động cập nhật định kỳ mỗi 6 giây'), findsNothing);
+
+      // Mở hộp thoại chọn bàn -> Bàn 1 (OCCUPIED) không chọn được, Bàn 2 (AVAILABLE) chọn được
+      await tester.tap(find.text('Chọn bàn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bàn 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chọn bàn đang ngồi'), findsOneWidget); // Vẫn chưa đóng vì Bàn 1 bị khóa
+      await tester.tap(find.text('Bàn 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chọn bàn đang ngồi'), findsNothing); // Đã chọn Bàn 2 thành công
+
+      // Táo đỏ (stock 0.00): hiện "Hết hàng" (trên ảnh + nút bị khóa), không thể thêm vào giỏ
+      expect(find.text('Hết hàng'), findsNWidgets(2));
+      expect(find.text('Thêm'), findsOneWidget); // Chỉ Cam sành có nút Thêm
+
+      final disabledBtn = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Hết hàng'),
+      );
+      expect(disabledBtn.onPressed, isNull);
+
+      // Cam sành (stock 2.00): hiện "Còn 2", thêm tối đa 2 phần
+      expect(find.text('Còn 2'), findsOneWidget);
+      await tester.tap(find.text('Thêm'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
+
+      // Khi đạt tối đa 2 phần, nút + bị vô hiệu hóa
+      final plusBtn = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.add_rounded),
+      );
+      expect(plusBtn.onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Bảo mật mã đơn khách hàng: chỉ máy đặt đơn mới thấy mã đơn, máy khách khác không thấy và không tra cứu được',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(390, 844));
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 1, 'category_name': 'Táo'},
+              ],
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'product_id': 1,
+                  'product_name': 'Táo đỏ',
+                  'category_id': 1,
+                  'category_name': 'Táo',
+                  'price': 10000,
+                  'stock_quantity': '5.00',
+                  'tax_percent': 8,
+                  'food_type': 'FOOD',
+                },
+              ],
+              'item_notes': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 1, 'area_name': 'Sảnh'},
+              ],
+              'tables': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'table_id': 1,
+                  'area_id': 1,
+                  'table_name': '1',
+                  'status': 'AVAILABLE',
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.contains('/public/orders/KH-5823')) {
+          final reqToken = req.url.queryParameters['client_token'] ?? '';
+          if (reqToken != 'ct_khach_A_rieng_biet_12345') {
+            return http.Response(
+              jsonEncode(<String, String>{
+                'error':
+                    'Mã đơn này thuộc về khách hàng khác, bạn không thể xem trên thiết bị này.',
+              }),
+              403,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'order_code': 'KH-5823',
+              'status': 'OPEN',
+              'total_amount': 10800,
+              'items': <Map<String, dynamic>>[
+                <String, dynamic>{'product_name': 'Táo đỏ', 'quantity': 1},
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '{}',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      // 1. Máy của Khách A (có đúng client_token của đơn KH-5823) -> nhìn thấy Mã đơn: KH-5823
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'customer_client_token': 'ct_khach_A_rieng_biet_12345',
+        'customer_last_order_code': 'KH-5823',
+      });
+      await tester.pumpWidget(
+        _wrapWithMaterial(
+          const CustomerHomePage(key: ValueKey<String>('device_A')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mã đơn: KH-5823'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // 2. Máy của Khách B (khóa định danh khác) -> không thấy mã đơn KH-5823, kể cả khi cố nhập tra cứu
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'customer_client_token': 'ct_khach_B_khac_may_99999',
+      });
+      await tester.pumpWidget(
+        _wrapWithMaterial(
+          const CustomerHomePage(key: ValueKey<String>('device_B')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mã đơn: KH-5823'), findsNothing);
+
+      // Khách B mở hộp thoại tra cứu và cố tình gõ mã KH-5823 của Khách A -> bị từ chối
+      await tester.tap(find.byTooltip('Tra cứu mã đơn'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'KH-5823',
+      );
+      await tester.tap(find.text('Xem đơn'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mã đơn: KH-5823'), findsNothing);
+      expect(
+        find.textContaining('Mã đơn này thuộc về khách hàng khác'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

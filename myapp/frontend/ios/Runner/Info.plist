@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Chọn hình ảnh món ăn từ thư viện để hiển thị trên thực đơn cho khách hàng.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Chụp hình ảnh món ăn để hiển thị trên thực đơn cho khách hàng.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

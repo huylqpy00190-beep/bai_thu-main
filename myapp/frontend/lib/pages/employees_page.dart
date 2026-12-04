@@ -862,15 +862,15 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
               items: const <DropdownMenuItem<String>>[
                 DropdownMenuItem<String>(
                   value: 'CASHIER',
-                  child: Text('Thu ngân / Bán hàng POS (CASHIER)'),
+                  child: Text('Thu ngân / Bán hàng POS'),
                 ),
                 DropdownMenuItem<String>(
                   value: 'MANAGER',
-                  child: Text('Quản lý cửa hàng (MANAGER)'),
+                  child: Text('Quản lý cửa hàng'),
                 ),
                 DropdownMenuItem<String>(
                   value: 'ADMIN',
-                  child: Text('Quản trị viên toàn quyền (ADMIN)'),
+                  child: Text('Quản trị viên toàn quyền'),
                 ),
               ],
               onChanged: (String? value) =>

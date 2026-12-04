@@ -305,7 +305,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     if (toFetch.isNotEmpty) {
       final details = await Future.wait<Map<String, dynamic>>(
         toFetch.map(
-          (item) => Api.getPublicOrder('${item['code']}')
+          (item) => Api.getOrderDetail('${item['code']}')
               .catchError((_) => <String, dynamic>{}),
         ),
       );
@@ -605,11 +605,10 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
           )
           .toList();
       final orderNote = _orderNoteController.text.trim();
-      final created = await Api.createPublicOrder(
+      final created = await Api.createPosOrder(
         tableId: tableId,
-        orderType: 'DINE_IN',
         items: itemsPayload,
-        note: orderNote.isEmpty ? 'Nhân viên tạo đơn tại POS' : orderNote,
+        note: orderNote.isEmpty ? 'Nhân viên gọi thêm món tại POS' : orderNote,
       );
 
       final createdId = int.tryParse('${created['id'] ?? created['order_id']}');
@@ -901,9 +900,8 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     try {
       if (_posCart.isNotEmpty) {
         final orderNote = _orderNoteController.text.trim();
-        final newOrder = await Api.createPublicOrder(
+        final newOrder = await Api.createPosOrder(
           tableId: tableId,
-          orderType: 'DINE_IN',
           items: _posCart.values
               .map(
                 (e) => <String, dynamic>{
@@ -914,12 +912,12 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
               )
               .toList(),
           note: orderNote.isEmpty ? 'Thanh toán trực tiếp tại POS' : orderNote,
+          checkoutMethodId: selectedMethodId,
         );
         final newOrderId =
             int.tryParse('${newOrder['id'] ?? newOrder['order_id'] ?? ''}');
         if (newOrderId != null) {
           _knownCustomerOrderIds.add(newOrderId);
-          await Api.checkoutOrder(newOrderId, selectedMethodId);
         }
       }
 
@@ -2118,7 +2116,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     final quickLayout = quickMap[pid];
     final accentColor =
         colors['${quickLayout?['color'] ?? ''}'] ?? AppTheme.primary;
-    final imageUrl = '${product['image_url'] ?? ''}'.trim();
+    final imageUrl = Api.resolveMediaUrl(product['image_url']);
     final stock = double.tryParse('${product['stock_quantity'] ?? 0}') ?? 0;
 
     return Material(
@@ -2144,7 +2142,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: imageUrl.startsWith('http')
+                    child: imageUrl.isNotEmpty
                         ? Image.network(
                             imageUrl,
                             width: 42,

@@ -177,12 +177,11 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         color: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 2.5,
-        shadowColor: const Color(0x14141E38),
+        elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.lgAll,
-          side: BorderSide(color: AppColors.border.withValues(alpha: 0.72)),
+          side: BorderSide(color: AppColors.border.withValues(alpha: 0.9)),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -218,7 +217,7 @@ abstract final class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: AppColors.primary,
+          selectedBackgroundColor: AppColors.navyDark,
           selectedForegroundColor: AppColors.textOnPrimary,
           backgroundColor: AppColors.surfaceInput,
           foregroundColor: AppColors.textSecondary,

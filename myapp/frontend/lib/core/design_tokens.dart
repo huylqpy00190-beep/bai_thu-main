@@ -34,68 +34,69 @@ abstract final class AppBreakpoints {
       isDesktopWidth(MediaQuery.sizeOf(context).width);
 }
 
-/// Bảng màu chuẩn hóa: Phong cách Cafe & Bistro Á-Âu ấm cúng kết hợp Xanh Indigo / Navy SaaS hiện đại.
+/// Bảng màu Minimalist Bento F&B (kiểu GrabFood / Starbucks / Square hiện đại):
+/// Nền Trắng Sương tinh khiết (#F5F7F6) + Thẻ Trắng (#FFFFFF) + Xanh Ngọc Lục Bảo (#059669) + Đen Than Chì (#111827).
 abstract final class AppColors {
-  // Thương hiệu chủ đạo (Royal Indigo & Midnight Navy)
-  static const Color primary = Color(0xFF2B4ACB);
-  static const Color primaryDark = Color(0xFF1D359E);
-  static const Color primaryLight = Color(0xFF5B78F6);
-  static const Color primarySoft = Color(0xFFEDF1FF);
+  // Thương hiệu chủ đạo (Fresh Botanical Emerald)
+  static const Color primary = Color(0xFF059669);
+  static const Color primaryDark = Color(0xFF047857);
+  static const Color primaryLight = Color(0xFF34D399);
+  static const Color primarySoft = Color(0xFFECFDF5);
 
-  // Tông Navy trầm sang trọng cho Sidebar, Hero Banner & Thanh nổi
-  static const Color navyDark = Color(0xFF111C38);
-  static const Color navyMid = Color(0xFF1B2B54);
-  static const Color navyBorder = Color(0xFF2A3D6E);
+  // Tông Đen Than Chì / Rừng Thẫm cho nút tương phản cao & thanh nổi
+  static const Color navyDark = Color(0xFF111827);
+  static const Color navyMid = Color(0xFF1F2937);
+  static const Color navyBorder = Color(0xFF374151);
 
-  // Điểm nhấn Vàng Hổ Phách / Champagne ấm cúng kiểu Bistro
-  static const Color accentGold = Color(0xFFC98A2C);
-  static const Color accentGoldSoft = Color(0xFFFEF5E4);
+  // Điểm nhấn Vàng Mật Ong / Cam San Hô nhẹ cho huy hiệu nổi bật
+  static const Color accentGold = Color(0xFFD97706);
+  static const Color accentGoldSoft = Color(0xFFFEF3C7);
 
-  // Hệ thống chữ (Than chì ánh Navy – sắc sảo, êm mắt trên nền kem)
-  static const Color textPrimary = Color(0xFF162038);
-  static const Color textSecondary = Color(0xFF4B566E);
-  static const Color textMuted = Color(0xFF778199);
+  // Hệ thống chữ (Charcoal sắc nét kiểu Apple)
+  static const Color textPrimary = Color(0xFF111827);
+  static const Color textSecondary = Color(0xFF4B5563);
+  static const Color textMuted = Color(0xFF6B7280);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
 
-  // Nền Kem Alabaster ấm cúng & Thẻ Sứ trắng nổi sang trọng
-  static const Color background = Color(0xFFF9F6F0);
+  // Nền Sương Sáng tinh khiết & Thẻ Trắng Bento
+  static const Color background = Color(0xFFF5F7F6);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceAlt = Color(0xFFF2ECE2);
-  static const Color surfaceInput = Color(0xFFF6F2EA);
-  static const Color border = Color(0xFFE6DFD3);
-  static const Color borderStrong = Color(0xFFD4CBB9);
+  static const Color surfaceAlt = Color(0xFFEEF2F0);
+  static const Color surfaceInput = Color(0xFFF3F5F4);
+  static const Color border = Color(0xFFE5E9E7);
+  static const Color borderStrong = Color(0xFFD1D8D5);
 
-  // Màu ngữ nghĩa trạng thái hài hòa, dịu mắt
-  static const Color success = Color(0xFF0F8A5F);
-  static const Color successBg = Color(0xFFE3F7EF);
+  // Màu ngữ nghĩa trạng thái tươi sáng, hiện đại
+  static const Color success = Color(0xFF059669);
+  static const Color successBg = Color(0xFFECFDF5);
 
-  static const Color warning = Color(0xFFC67A12);
-  static const Color warningBg = Color(0xFFFEF3DC);
+  static const Color warning = Color(0xFFD97706);
+  static const Color warningBg = Color(0xFFFEF3C7);
 
-  static const Color danger = Color(0xFFC93535);
-  static const Color dangerBg = Color(0xFFFDECEC);
+  static const Color danger = Color(0xFFE11D48);
+  static const Color dangerBg = Color(0xFFFFF1F2);
 
-  static const Color info = Color(0xFF2B4ACB);
-  static const Color infoBg = Color(0xFFEDF1FF);
+  static const Color info = Color(0xFF0284C7);
+  static const Color infoBg = Color(0xFFE0F2FE);
 
-  static const Color purple = Color(0xFF6D3CE0);
-  static const Color purpleBg = Color(0xFFF0EBFF);
+  static const Color purple = Color(0xFF7C3AED);
+  static const Color purpleBg = Color(0xFFF3E8FF);
 
-  // Màu trạng thái nghiệp vụ nhà hàng
-  static const Color waitingCustomer = Color(0xFFB8620A);
-  static const Color waitingCustomerBg = Color(0xFFFEF1DE);
+  // Màu trạng thái nghiệp vụ nhà hàng rõ ràng trong 1 ánh nhìn
+  static const Color waitingCustomer = Color(0xFFD97706);
+  static const Color waitingCustomerBg = Color(0xFFFEF3C7);
 
-  static const Color tableAvailable = Color(0xFF0F8A5F);
-  static const Color tableAvailableBg = Color(0xFFE3F7EF);
+  static const Color tableAvailable = Color(0xFF059669);
+  static const Color tableAvailableBg = Color(0xFFECFDF5);
 
-  static const Color tableOccupied = Color(0xFFC05C14);
-  static const Color tableOccupiedBg = Color(0xFFFFEFE2);
+  static const Color tableOccupied = Color(0xFFE11D48);
+  static const Color tableOccupiedBg = Color(0xFFFFF1F2);
 
-  static const Color tableReserved = Color(0xFF2B4ACB);
-  static const Color tableReservedBg = Color(0xFFEDF1FF);
+  static const Color tableReserved = Color(0xFF0284C7);
+  static const Color tableReservedBg = Color(0xFFE0F2FE);
 
-  static const Color tableDisabled = Color(0xFF778199);
-  static const Color tableDisabledBg = Color(0xFFEEE9DF);
+  static const Color tableDisabled = Color(0xFF6B7280);
+  static const Color tableDisabledBg = Color(0xFFF3F4F6);
 
   static StatusStyle tableStatusStyle(String? rawStatus) {
     switch ((rawStatus ?? '').toUpperCase()) {
@@ -176,24 +177,24 @@ abstract final class AppColors {
   }
 }
 
-/// Hệ thống đổ bóng đa lớp mịn màng trên nền kem ấm.
+/// Hệ thống đổ bóng Bento siêu mịn (Apple / Linear style).
 abstract final class AppShadows {
   static const List<BoxShadow> sm = <BoxShadow>[
     BoxShadow(
-      color: Color(0x0D141E38),
-      blurRadius: 12,
-      offset: Offset(0, 4),
+      color: Color(0x090F172A),
+      blurRadius: 10,
+      offset: Offset(0, 2),
     ),
   ];
 
   static const List<BoxShadow> md = <BoxShadow>[
     BoxShadow(
-      color: Color(0x12141E38),
-      blurRadius: 22,
+      color: Color(0x0F0F172A),
+      blurRadius: 24,
       offset: Offset(0, 8),
     ),
     BoxShadow(
-      color: Color(0x06141E38),
+      color: Color(0x050F172A),
       blurRadius: 4,
       offset: Offset(0, 1),
     ),
@@ -201,20 +202,15 @@ abstract final class AppShadows {
 
   static const List<BoxShadow> lg = <BoxShadow>[
     BoxShadow(
-      color: Color(0x1A141E38),
-      blurRadius: 34,
+      color: Color(0x160F172A),
+      blurRadius: 36,
       offset: Offset(0, 14),
-    ),
-    BoxShadow(
-      color: Color(0x08141E38),
-      blurRadius: 8,
-      offset: Offset(0, 3),
     ),
   ];
 
   static const List<BoxShadow> primaryGlow = <BoxShadow>[
     BoxShadow(
-      color: Color(0x302B4ACB),
+      color: Color(0x2E059669),
       blurRadius: 16,
       offset: Offset(0, 6),
     ),
@@ -232,7 +228,6 @@ abstract final class AppSpacing {
   static const double xxl = 24;
   static const double xxxl = 32;
 
-  /// Vùng chạm tối thiểu chuẩn Apple HIG (44pt) / Material 3 (48dp).
   static const double minTouchTarget = 44;
   static const double buttonHeight = 46;
   static const double primaryCtaHeight = 48;
@@ -255,13 +250,13 @@ abstract final class AppSpacing {
           : cardPaddingDesktop;
 }
 
-/// Hệ thống bo góc mềm mại, sang trọng.
+/// Hệ thống bo góc Bento mềm mại, hiện đại.
 abstract final class AppRadius {
   static const double sm = 10;
   static const double md = 14;
-  static const double lg = 18;
-  static const double xl = 22;
-  static const double xxl = 28;
+  static const double lg = 20;
+  static const double xl = 24;
+  static const double xxl = 30;
   static const double pill = 999;
 
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
@@ -276,29 +271,29 @@ abstract final class AppRadius {
   );
 }
 
-/// Hệ thống Typography rõ ràng, sắc nét trên cả điện thoại và máy tính.
+/// Hệ thống Typography sắc nét.
 abstract final class AppTextStyles {
   static const TextStyle display = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 28,
     fontWeight: FontWeight.w800,
-    height: 1.2,
-    letterSpacing: -0.6,
+    height: 1.18,
+    letterSpacing: -0.7,
   );
 
   static const TextStyle pageTitle = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 22,
     fontWeight: FontWeight.w800,
-    height: 1.25,
-    letterSpacing: -0.45,
+    height: 1.24,
+    letterSpacing: -0.5,
   );
 
   static const TextStyle pageTitleMobile = TextStyle(
     color: AppColors.textPrimary,
     fontSize: 19,
     fontWeight: FontWeight.w800,
-    height: 1.25,
+    height: 1.24,
     letterSpacing: -0.35,
   );
 
@@ -378,7 +373,6 @@ abstract final class AppTextStyles {
     fontSize: 14,
     fontWeight: FontWeight.w700,
     height: 1.2,
-    letterSpacing: 0.1,
   );
 
   static TextStyle pageTitleFor(double width) =>
@@ -399,7 +393,7 @@ abstract final class AppTextStyles {
       );
 }
 
-/// Bộ kiểu nút bấm chuẩn hóa kích thước vùng chạm (>= 44px cho Mobile).
+/// Bộ kiểu nút bấm hiện đại.
 abstract final class AppButtonStyles {
   static final RoundedRectangleBorder _shapeMd = RoundedRectangleBorder(
     borderRadius: AppRadius.mdAll,
@@ -410,8 +404,7 @@ abstract final class AppButtonStyles {
         foregroundColor: AppColors.textOnPrimary,
         disabledBackgroundColor: AppColors.surfaceAlt,
         disabledForegroundColor: AppColors.textMuted,
-        elevation: 1.5,
-        shadowColor: const Color(0x382B4ACB),
+        elevation: 0,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.md,
@@ -435,8 +428,7 @@ abstract final class AppButtonStyles {
         foregroundColor: AppColors.textOnPrimary,
         disabledBackgroundColor: AppColors.surfaceAlt,
         disabledForegroundColor: AppColors.textMuted,
-        elevation: 1,
-        shadowColor: const Color(0x302B4ACB),
+        elevation: 0,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.md,
@@ -452,7 +444,7 @@ abstract final class AppButtonStyles {
   static ButtonStyle get secondary => OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.borderStrong, width: 1.1),
+        side: const BorderSide(color: AppColors.borderStrong),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
@@ -500,7 +492,7 @@ abstract final class AppButtonStyles {
   static ButtonStyle get dangerOutlined => OutlinedButton.styleFrom(
         foregroundColor: AppColors.danger,
         backgroundColor: AppColors.surface,
-        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.35)),
+        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.32)),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
@@ -516,7 +508,7 @@ abstract final class AppButtonStyles {
   static ButtonStyle get infoOutlined => OutlinedButton.styleFrom(
         foregroundColor: AppColors.info,
         backgroundColor: AppColors.surface,
-        side: BorderSide(color: AppColors.info.withValues(alpha: 0.35)),
+        side: BorderSide(color: AppColors.info.withValues(alpha: 0.32)),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
@@ -530,7 +522,7 @@ abstract final class AppButtonStyles {
       );
 
   static ButtonStyle get text => TextButton.styleFrom(
-        foregroundColor: AppColors.primary,
+        foregroundColor: AppColors.primaryDark,
         minimumSize: const Size(
           AppSpacing.minTouchTarget,
           AppSpacing.compactButtonHeight,
@@ -542,7 +534,7 @@ abstract final class AppButtonStyles {
   static ButtonStyle get compactOutlined => OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.borderStrong),
+        side: const BorderSide(color: AppColors.border),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,

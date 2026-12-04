@@ -369,9 +369,9 @@ class _DashboardPageState extends State<DashboardPage> {
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: <Color>[
-            Color(0xFF0F1933),
-            Color(0xFF1B2E5E),
-            Color(0xFF2B4ACB),
+            Color(0xFF064E3B),
+            Color(0xFF047857),
+            Color(0xFF059669),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -388,9 +388,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 width: isMobile ? 44 : 48,
                 height: isMobile ? 44 : 48,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: <Color>[Color(0xFFE0A84B), Color(0xFFC98A2C)],
-                  ),
+                  color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: AppRadius.mdAll,
                 ),
                 child: const Icon(
@@ -452,14 +450,14 @@ class _DashboardPageState extends State<DashboardPage> {
               AppStatusChip(
                 label: '$ordersCount đơn hoàn tất',
                 icon: Icons.receipt_long_rounded,
-                color: const Color(0xFFF9DBA1),
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
+                color: Colors.white,
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
               ),
               AppStatusChip(
                 label: 'TB $avgOrder / đơn',
                 icon: Icons.trending_up_rounded,
-                color: const Color(0xFF6EE7B7),
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
+                color: const Color(0xFFA7F3D0),
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
               ),
             ],
           ),

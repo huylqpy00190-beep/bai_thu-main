@@ -13,6 +13,9 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  static const String _loginAmbienceUrl =
+      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80';
+
   final form = GlobalKey<FormState>();
   final name = TextEditingController();
   final email = TextEditingController();
@@ -21,7 +24,7 @@ class _LoginPageState extends State<LoginPage> {
   bool loading = false;
   bool showPassword = false;
   String? error;
-  String _storeName = 'RESTAURANT POS';
+  String _storeName = 'Restaurant POS';
 
   @override
   void initState() {
@@ -34,7 +37,7 @@ class _LoginPageState extends State<LoginPage> {
       final store = await Api.getPublicStore();
       final fetched = (store['store_name'] ?? '').toString().trim();
       if (fetched.isNotEmpty && mounted) {
-        setState(() => _storeName = fetched.toUpperCase());
+        setState(() => _storeName = fetched);
       }
     } catch (_) {}
   }
@@ -74,154 +77,106 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  Widget _brandPanel() => Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: <Color>[
-              Color(0xFF0D162C),
-              Color(0xFF172852),
-              Color(0xFF2845B5),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
+  Widget _brandPanel() => ClipRRect(
+        borderRadius: BorderRadius.circular(22),
         child: Stack(
+          fit: StackFit.expand,
           children: <Widget>[
-            Positioned(
-              top: -80,
-              right: -60,
-              child: Container(
-                width: 260,
-                height: 260,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.accentGold.withValues(alpha: 0.16),
-                    width: 34,
+            Image.network(
+              _loginAmbienceUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: <Color>[Color(0xFF064E3B), Color(0xFF111827)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
                 ),
               ),
             ),
-            Positioned(
-              bottom: -110,
-              left: -80,
-              child: Container(
-                width: 300,
-                height: 300,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.05),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: <Color>[
+                    const Color(0xFF064E3B).withValues(alpha: 0.55),
+                    const Color(0xFF111827).withValues(alpha: 0.90),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(40, 38, 36, 36),
+              padding: const EdgeInsets.all(34),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: <Color>[
-                              Color(0xFFE0A84B),
-                              Color(0xFFC98A2C),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: const Icon(
-                          Icons.restaurant_menu_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _storeName,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 5,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.10),
+                      color: Colors.white.withValues(alpha: 0.16),
                       borderRadius: AppRadius.pillAll,
                       border: Border.all(
-                        color: const Color(0xFFF6C979).withValues(alpha: 0.38),
+                        color: Colors.white.withValues(alpha: 0.22),
                       ),
                     ),
-                    child: const Text(
-                      'KHÔNG GIAN VẬN HÀNH NỘI BỘ',
-                      style: TextStyle(
-                        color: Color(0xFFF9DBA1),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.restaurant_menu_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            _storeName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Vận hành nhà hàng\nchuẩn xác & tinh tế.',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 33,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Tiếp nhận yêu cầu gọi món tại bàn, điều phối thu ngân POS, kiểm soát tồn kho và theo dõi doanh thu tức thì.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.84),
-                      fontSize: 14.5,
-                      height: 1.6,
-                    ),
-                  ),
-                  const SizedBox(height: 26),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: <Widget>[
-                      _featureChip(
-                        Icons.point_of_sale_rounded,
-                        'Thu ngân nhanh',
-                      ),
-                      _featureChip(
-                        Icons.table_restaurant_rounded,
-                        'Đồng bộ sơ đồ bàn',
-                      ),
-                      _featureChip(Icons.insights_rounded, 'Báo cáo trực quan'),
-                    ],
                   ),
                   const Spacer(),
-                  Text(
-                    'DÀNH CHO THU NGÂN • QUẢN LÝ • QUẢN TRỊ VIÊN',
+                  const Text(
+                    'Quản lý quầy POS\nnhanh, sạch & trực quan.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.62),
-                      fontSize: 11,
-                      letterSpacing: 1.1,
-                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                      fontSize: 31,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Đồng bộ đơn đặt món tại bàn, quản lý thực đơn, tồn kho và đối soát doanh thu theo thời gian thực.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.84),
+                      fontSize: 14,
+                      height: 1.55,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      _featureChip(Icons.point_of_sale_rounded, 'Bán POS 1 chạm'),
+                      _featureChip(Icons.table_restaurant_rounded, 'Sơ đồ bàn'),
+                      _featureChip(Icons.insights_rounded, 'Báo cáo trực tiếp'),
+                    ],
                   ),
                 ],
               ),
@@ -231,17 +186,16 @@ class _LoginPageState extends State<LoginPage> {
       );
 
   Widget _featureChip(IconData icon, String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.11),
+          color: Colors.white.withValues(alpha: 0.14),
           borderRadius: AppRadius.pillAll,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, color: const Color(0xFFF6C979), size: 15.5),
-            const SizedBox(width: 7),
+            Icon(icon, color: AppColors.primaryLight, size: 15),
+            const SizedBox(width: 6),
             Text(
               text,
               style: const TextStyle(
@@ -286,22 +240,20 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   icon: const Icon(Icons.arrow_back_rounded, size: 17),
-                  label: const Text('Quay lại Trang chủ'),
+                  label: const Text('Trang chủ'),
                 ),
                 if (compact)
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: <Color>[AppColors.navyDark, AppColors.primary],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(11),
                     ),
                     child: const Icon(
                       Icons.restaurant_menu_rounded,
                       color: Colors.white,
-                      size: 20,
+                      size: 19,
                     ),
                   ),
               ],
@@ -309,19 +261,19 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 24),
           Text(
-            registering ? 'Tạo tài khoản nhân viên' : 'Đăng nhập hệ thống',
+            registering ? 'Tạo tài khoản nhân viên' : 'Đăng nhập nội bộ',
             style: const TextStyle(
               fontSize: 27,
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimary,
-              letterSpacing: -0.5,
+              letterSpacing: -0.6,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             registering
                 ? 'Đăng ký tài khoản thu ngân để bắt đầu ca làm việc.'
-                : 'Nhập email và mật khẩu nội bộ để truy cập quầy POS hoặc bảng điều khiển quản lý.',
+                : 'Dành cho Thu ngân, Quản lý cửa hàng và Quản trị viên.',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 14,
@@ -348,7 +300,7 @@ class _LoginPageState extends State<LoginPage> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
-              labelText: 'Email nhân viên',
+              labelText: 'Email đăng nhập',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
             ),
             validator: (value) {
@@ -412,9 +364,6 @@ class _LoginPageState extends State<LoginPage> {
               decoration: BoxDecoration(
                 color: AppColors.dangerBg,
                 borderRadius: AppRadius.mdAll,
-                border: Border.all(
-                  color: AppColors.danger.withValues(alpha: 0.25),
-                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,6 +394,13 @@ class _LoginPageState extends State<LoginPage> {
             height: 50,
             child: ElevatedButton(
               onPressed: loading ? null : submit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppRadius.pillAll,
+                ),
+              ),
               child: loading
                   ? const SizedBox(
                       width: 20,
@@ -464,33 +420,14 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceInput,
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: const Row(
-              children: <Widget>[
-                Icon(
-                  Icons.shield_outlined,
-                  size: 16,
-                  color: AppColors.primary,
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Tài khoản nhân viên và quản lý được cấp trực tiếp bởi Quản trị viên.',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                      height: 1.35,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
+          const Center(
+            child: Text(
+              'Tài khoản nhân sự do Quản trị viên cửa hàng cấp.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 12.5,
+              ),
             ),
           ),
         ],
@@ -507,14 +444,14 @@ class _LoginPageState extends State<LoginPage> {
               final compact = constraints.maxWidth < 900;
               return Center(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.all(compact ? 16 : 32),
+                  padding: EdgeInsets.all(compact ? 16 : 28),
                   child: compact
                       ? ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
+                          constraints: const BoxConstraints(maxWidth: 430),
                           child: Container(
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: AppRadius.xlAll,
+                              borderRadius: BorderRadius.circular(26),
                               border: Border.all(color: AppColors.border),
                               boxShadow: AppShadows.md,
                             ),
@@ -525,16 +462,16 @@ class _LoginPageState extends State<LoginPage> {
                       : ConstrainedBox(
                           constraints: const BoxConstraints(
                             maxWidth: 980,
-                            minHeight: 600,
+                            minHeight: 590,
                           ),
                           child: Container(
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(26),
+                              borderRadius: BorderRadius.circular(30),
                               border: Border.all(color: AppColors.border),
-                              boxShadow: AppShadows.lg,
+                              boxShadow: AppShadows.md,
                             ),
-                            clipBehavior: Clip.antiAlias,
                             child: IntrinsicHeight(
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -544,13 +481,13 @@ class _LoginPageState extends State<LoginPage> {
                                     flex: 10,
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 44,
-                                        vertical: 38,
+                                        horizontal: 38,
+                                        vertical: 32,
                                       ),
                                       child: Center(
                                         child: ConstrainedBox(
                                           constraints: const BoxConstraints(
-                                            maxWidth: 390,
+                                            maxWidth: 380,
                                           ),
                                           child: _authForm(
                                             context,

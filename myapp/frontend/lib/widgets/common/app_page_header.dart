@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 
-/// Đầu trang dùng chung: Huy hiệu icon Indigo chuyển sắc tinh tế, thoáng rộng và sang trọng.
+/// Đầu trang tối giản, hiện đại kiểu Bento Light.
 class AppPageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -48,24 +48,22 @@ class AppPageHeader extends StatelessWidget {
       children: <Widget>[
         if (icon != null) ...<Widget>[
           Container(
-            width: isMobile ? 42 : 46,
-            height: isMobile ? 42 : 46,
+            width: isMobile ? 40 : 44,
+            height: isMobile ? 40 : 44,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: <Color>[AppColors.navyDark, AppColors.primary],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.22),
               ),
-              borderRadius: AppRadius.mdAll,
-              boxShadow: AppShadows.sm,
             ),
             child: Icon(
               icon,
-              color: Colors.white,
+              color: AppColors.primaryDark,
               size: isMobile ? 20 : 22,
             ),
           ),
-          const SizedBox(width: AppSpacing.md + 2),
+          const SizedBox(width: AppSpacing.md),
         ],
         Flexible(
           child: Column(
@@ -73,7 +71,7 @@ class AppPageHeader extends StatelessWidget {
             children: <Widget>[
               Text(title, style: AppTextStyles.pageTitleFor(width)),
               if (subtitle != null && subtitle!.trim().isNotEmpty) ...<Widget>[
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(subtitle!, style: AppTextStyles.caption),
               ],
             ],

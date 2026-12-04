@@ -906,7 +906,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                             width: 6,
                             height: 6,
                             decoration: const BoxDecoration(
-                              color: AppColors.accentGold,
+                              color: AppColors.primary,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -993,9 +993,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: <Color>[AppColors.navyDark, AppColors.primary],
-              ),
+              color: AppColors.primary,
               borderRadius: BorderRadius.circular(11),
             ),
             child: const Icon(
@@ -1084,12 +1082,12 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                 width: 32,
                 height: 32,
                 decoration: const BoxDecoration(
-                  color: AppColors.navyDark,
+                  color: AppColors.primarySoft,
                   borderRadius: AppRadius.smAll,
                 ),
                 child: const Icon(
                   Icons.confirmation_number_outlined,
-                  color: Color(0xFFF6C979),
+                  color: AppColors.primaryDark,
                   size: 17,
                 ),
               ),
@@ -1404,10 +1402,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: outOfStock ? AppColors.textMuted : AppColors.accentGold,
+                color: outOfStock ? AppColors.textMuted : AppColors.primaryDark,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 0.3,
+                letterSpacing: 0.2,
               ),
             ),
             const SizedBox(height: 3),

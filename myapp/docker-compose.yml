@@ -11,6 +11,8 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     ports:
       - "127.0.0.1:3308:3306"
+    tmpfs:
+      - /var/run/mysqld
     volumes:
       - mysqldata:/var/lib/mysql
     healthcheck:
@@ -54,6 +56,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Frontend 2: Independent Admin & POS Dashboard (Port 8083)
   frontend:
     build:
       context: ./frontend
@@ -64,6 +67,20 @@ services:
       - backend
     ports:
       - "8083:80"
+    networks:
+      - restaurant_network
+
+  # Frontend 1: Independent Luxury Customer Website (Port 8084)
+  customer-web:
+    build:
+      context: ./customer-web
+      dockerfile: Dockerfile
+    container_name: restaurant_customer
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8084:80"
     networks:
       - restaurant_network
 

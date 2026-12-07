@@ -103,7 +103,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _AddEmployeeDialog(
-        onSubmitAsync: (Map<String, String> payload) async {
+        onSubmitAsync: (Map<String, dynamic> payload) async {
           await Api.post('/employees', payload);
         },
       ),
@@ -112,6 +112,64 @@ class _EmployeesPageState extends State<EmployeesPage> {
     if (createdName == null || !mounted) return;
     _notify('Đã tạo tài khoản nhân viên "$createdName" thành công');
     await load();
+  }
+
+  Future<void> editEmployee(Map<String, dynamic> emp) async {
+    final int? empId = int.tryParse('${emp['id'] ?? ''}');
+    if (empId == null || empId <= 0) return;
+
+    final String? updatedName = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AddEmployeeDialog(
+        initialEmployee: emp,
+        onSubmitAsync: (Map<String, dynamic> payload) async {
+          await Api.put('/employees/$empId', payload);
+        },
+      ),
+    );
+
+    if (updatedName == null || !mounted) return;
+    _notify('Đã cập nhật thông tin nhân viên "$updatedName"');
+    await load();
+  }
+
+  Future<void> toggleEmployeeActive(Map<String, dynamic> emp) async {
+    final int? empId = int.tryParse('${emp['id'] ?? ''}');
+    if (empId == null || empId <= 0) return;
+    final bool currentlyActive = emp['is_active'] == true ||
+        emp['is_active'] == 1 ||
+        emp['is_active'] == '1';
+    final bool nextActive = !currentlyActive;
+    final String fullName = '${emp['full_name'] ?? 'Nhân viên'}'.trim();
+
+    final bool confirmed = await AppConfirmDialog.show(
+      context,
+      title: nextActive ? 'Mở khóa tài khoản?' : 'Khóa tài khoản nhân viên?',
+      message: nextActive
+          ? 'Cho phép "$fullName" đăng nhập và làm việc trở lại trên hệ thống.'
+          : 'Tài khoản "$fullName" sẽ bị thu hồi quyền đăng nhập và phiên làm việc hiện tại ngay lập tức.',
+      confirmLabel: nextActive ? 'Mở khóa ngay' : 'Khóa tài khoản',
+      isDanger: !nextActive,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => saving = true);
+    try {
+      await Api.put('/employees/$empId', <String, dynamic>{
+        'is_active': nextActive ? 1 : 0,
+      });
+      _notify(
+        nextActive
+            ? 'Đã mở khóa tài khoản "$fullName"'
+            : 'Đã khóa tài khoản "$fullName"',
+      );
+      await load();
+    } catch (e) {
+      _notify('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   String _initials(String name) {
@@ -325,6 +383,43 @@ class _EmployeesPageState extends State<EmployeesPage> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                TextButton.icon(
+                  onPressed: saving ? null : () => editEmployee(emp),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Sửa'),
+                ),
+                const SizedBox(width: 6),
+                TextButton.icon(
+                  onPressed: saving ? null : () => toggleEmployeeActive(emp),
+                  style: TextButton.styleFrom(
+                    foregroundColor: (emp['is_active'] == true ||
+                            emp['is_active'] == 1 ||
+                            emp['is_active'] == '1')
+                        ? AppTheme.danger
+                        : AppTheme.success,
+                  ),
+                  icon: Icon(
+                    (emp['is_active'] == true ||
+                            emp['is_active'] == 1 ||
+                            emp['is_active'] == '1')
+                        ? Icons.lock_outline_rounded
+                        : Icons.lock_open_rounded,
+                    size: 17,
+                  ),
+                  label: Text(
+                    (emp['is_active'] == true ||
+                            emp['is_active'] == 1 ||
+                            emp['is_active'] == '1')
+                        ? 'Khóa'
+                        : 'Mở khóa',
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -335,10 +430,10 @@ class _EmployeesPageState extends State<EmployeesPage> {
   Widget build(BuildContext context) {
     final List<Map<String, dynamic>> filtered = _filteredEmployees;
     final bool hasFilter = search.text.trim().isNotEmpty || roleFilter != 'ALL';
-    final bool isMobile = MediaQuery.sizeOf(context).width < 680;
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
+        final bool isMobile = box.maxWidth < 680;
         final bool useScrollLayout = isMobile || box.maxHeight < 560;
         final Widget tableCard = Card(
           clipBehavior: Clip.antiAlias,
@@ -424,7 +519,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
                           scrollDirection: Axis.horizontal,
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
-                              minWidth: MediaQuery.sizeOf(context).width * 0.7,
+                              minWidth: (box.maxWidth - 48).clamp(0.0, 960.0),
                             ),
                             child: DataTable(
                               headingRowColor: WidgetStateProperty.all(
@@ -440,6 +535,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
                                 DataColumn(label: Text('Điện thoại')),
                                 DataColumn(label: Text('Vai trò')),
                                 DataColumn(label: Text('Trạng thái')),
+                                DataColumn(label: Text('Thao tác')),
                               ],
                               rows: <DataRow>[
                                 for (final Map<String, dynamic> emp in filtered)
@@ -498,6 +594,49 @@ class _EmployeesPageState extends State<EmployeesPage> {
                                       ),
                                       DataCell(
                                         _buildStatusBadge(emp['is_active']),
+                                      ),
+                                      DataCell(
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            IconButton(
+                                              tooltip: 'Chỉnh sửa nhân viên',
+                                              onPressed: saving
+                                                  ? null
+                                                  : () => editEmployee(emp),
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 19,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: (emp['is_active'] ==
+                                                          true ||
+                                                      emp['is_active'] == 1 ||
+                                                      emp['is_active'] == '1')
+                                                  ? 'Khóa tài khoản'
+                                                  : 'Mở khóa tài khoản',
+                                              onPressed: saving
+                                                  ? null
+                                                  : () =>
+                                                      toggleEmployeeActive(emp),
+                                              icon: Icon(
+                                                (emp['is_active'] == true ||
+                                                        emp['is_active'] == 1 ||
+                                                        emp['is_active'] == '1')
+                                                    ? Icons.lock_outline_rounded
+                                                    : Icons.lock_open_rounded,
+                                                size: 19,
+                                                color: (emp['is_active'] ==
+                                                            true ||
+                                                        emp['is_active'] == 1 ||
+                                                        emp['is_active'] == '1')
+                                                    ? AppTheme.danger
+                                                    : AppTheme.success,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -701,9 +840,13 @@ class _EmployeesPageState extends State<EmployeesPage> {
 }
 
 class _AddEmployeeDialog extends StatefulWidget {
-  final Future<void> Function(Map<String, String> payload) onSubmitAsync;
+  final Future<void> Function(Map<String, dynamic> payload) onSubmitAsync;
+  final Map<String, dynamic>? initialEmployee;
 
-  const _AddEmployeeDialog({required this.onSubmitAsync});
+  const _AddEmployeeDialog({
+    required this.onSubmitAsync,
+    this.initialEmployee,
+  });
 
   @override
   State<_AddEmployeeDialog> createState() => _AddEmployeeDialogState();
@@ -711,14 +854,33 @@ class _AddEmployeeDialog extends StatefulWidget {
 
 class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _name = TextEditingController();
-  final TextEditingController _email = TextEditingController();
-  final TextEditingController _phone = TextEditingController();
+  late final TextEditingController _name;
+  late final TextEditingController _email;
+  late final TextEditingController _phone;
   final TextEditingController _password = TextEditingController();
-  String _role = 'CASHIER';
+  late String _role;
+  late bool _isActive;
   bool _hidePassword = true;
   bool _submitting = false;
   String? _submitError;
+
+  bool get _isEdit => widget.initialEmployee != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final emp = widget.initialEmployee;
+    _name = TextEditingController(text: '${emp?['full_name'] ?? ''}');
+    _email = TextEditingController(text: '${emp?['email'] ?? ''}');
+    _phone = TextEditingController(text: '${emp?['phone'] ?? ''}');
+    final r = '${emp?['role'] ?? 'CASHIER'}'.trim().toUpperCase();
+    _role = <String>{'ADMIN', 'MANAGER', 'CASHIER'}.contains(r) ? r : 'CASHIER';
+    final rawActive = emp?['is_active'];
+    _isActive = rawActive == null ||
+        rawActive == true ||
+        rawActive == 1 ||
+        rawActive == '1';
+  }
 
   @override
   void dispose() {
@@ -737,12 +899,13 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
       _submitting = true;
       _submitError = null;
     });
-    final payload = <String, String>{
+    final payload = <String, dynamic>{
       'full_name': _name.text.trim(),
-      'email': _email.text.trim(),
+      if (!_isEdit) 'email': _email.text.trim(),
       'phone': _phone.text.trim(),
-      'password': _password.text,
+      if (!_isEdit || _password.text.isNotEmpty) 'password': _password.text,
       'role': _role,
+      if (_isEdit) 'is_active': _isActive ? 1 : 0,
     };
     try {
       await widget.onSubmitAsync(payload);
@@ -760,9 +923,13 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
   @override
   Widget build(BuildContext context) {
     return FormDialogShell(
-      title: 'Thêm tài khoản nhân viên',
-      subtitle: 'Cấp tài khoản đăng nhập và phân vai trò làm việc tại quán.',
-      icon: Icons.person_add_alt_1_rounded,
+      title: _isEdit ? 'Chỉnh sửa nhân viên' : 'Thêm tài khoản nhân viên',
+      subtitle: _isEdit
+          ? 'Cập nhật thông tin, vai trò, mật khẩu hoặc trạng thái hoạt động.'
+          : 'Cấp tài khoản đăng nhập và phân vai trò làm việc tại quán.',
+      icon: _isEdit
+          ? Icons.manage_accounts_outlined
+          : Icons.person_add_alt_1_rounded,
       submitLabel: 'Lưu thay đổi',
       isSubmitting: _submitting,
       errorText: _submitError,
@@ -791,16 +958,22 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _email,
+              enabled: !_isEdit,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Email đăng nhập *',
-                helperText: 'Nhân viên sẽ dùng email này để đăng nhập',
-                prefixIcon: Icon(Icons.alternate_email_rounded),
+                helperText: _isEdit
+                    ? 'Email định danh không thay đổi sau khi tạo'
+                    : 'Nhân viên sẽ dùng email này để đăng nhập',
+                prefixIcon: const Icon(Icons.alternate_email_rounded),
               ),
               validator: (String? v) =>
-                  v != null &&
-                      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())
+                  _isEdit ||
+                      (v != null &&
+                          RegExp(
+                            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                          ).hasMatch(v.trim()))
                   ? null
                   : 'Nhập email hợp lệ, ví dụ: thu.ngan@cuahang.vn',
             ),
@@ -832,7 +1005,9 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _handleSubmit(),
               decoration: InputDecoration(
-                labelText: 'Mật khẩu khởi tạo *',
+                labelText: _isEdit
+                    ? 'Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)'
+                    : 'Mật khẩu khởi tạo *',
                 helperText: 'Tối thiểu 8 ký tự',
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
                 suffixIcon: IconButton(
@@ -846,8 +1021,13 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
                   ),
                 ),
               ),
-              validator: (String? v) =>
-                  (v ?? '').length >= 8 ? null : 'Mật khẩu cần ít nhất 8 ký tự',
+              validator: (String? v) {
+                final val = v ?? '';
+                if (_isEdit && val.isEmpty) return null;
+                return val.length >= 8
+                    ? null
+                    : 'Mật khẩu cần ít nhất 8 ký tự';
+              },
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
@@ -876,6 +1056,24 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
               onChanged: (String? value) =>
                   setState(() => _role = value ?? 'CASHIER'),
             ),
+            if (_isEdit) ...<Widget>[
+              const SizedBox(height: 12),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Cho phép đăng nhập hệ thống',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: Text(
+                  _isActive
+                      ? 'Đang hoạt động bình thường'
+                      : 'Tài khoản bị khóa, không thể truy cập POS/Quản trị',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                value: _isActive,
+                onChanged: (bool next) => setState(() => _isActive = next),
+              ),
+            ],
           ],
         ),
       ),

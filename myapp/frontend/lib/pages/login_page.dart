@@ -85,7 +85,7 @@ class _LoginPageState extends State<LoginPage> {
             Image.network(
               _loginAmbienceUrl,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              errorBuilder: (_, _, _) => Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     colors: <Color>[Color(0xFF064E3B), Color(0xFF111827)],

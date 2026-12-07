@@ -37,7 +37,7 @@ class AppPageHeader extends StatelessWidget {
           children: <Widget>[
             if (subtitle != null && subtitle!.trim().isNotEmpty)
               Text(subtitle!, style: AppTextStyles.caption),
-            if (trailing != null) trailing!,
+            ?trailing,
           ],
         ),
       );

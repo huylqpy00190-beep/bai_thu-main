@@ -9,3 +9,6 @@
 .vscode/
 
 *.log
+*.sql
+backups/*.sql
+frontend/backup.sql

@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Database dumps & local backups (BUG-31)
+*.sql
+myapp/backups/*.sql
+myapp/frontend/backup.sql

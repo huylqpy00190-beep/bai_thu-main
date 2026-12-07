@@ -382,121 +382,128 @@ class _BackupPageState extends State<BackupPage> {
       ),
     );
 
-    final emptyBackupState = Center(
-      child: Padding(
-        padding: const EdgeInsets.all(36),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: const BoxDecoration(
-                color: AppTheme.primarySoft,
-                shape: BoxShape.circle,
+    final emptyBackupState = SingleChildScrollView(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: AppTheme.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.folder_off_outlined,
+                  color: AppTheme.primary,
+                  size: 32,
+                ),
               ),
-              child: const Icon(
-                Icons.folder_off_outlined,
-                color: AppTheme.primary,
-                size: 32,
+              const SizedBox(height: 16),
+              const Text(
+                'Chưa có bản sao lưu nào được tạo',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Chưa có bản sao lưu nào được tạo',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
+              const SizedBox(height: 6),
+              const Text(
+                'Hãy tạo ngay bản sao lưu đầu tiên để bảo vệ dữ liệu cửa hàng của bạn.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 13.5),
               ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Hãy tạo ngay bản sao lưu đầu tiên để bảo vệ dữ liệu cửa hàng của bạn.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 13.5),
-            ),
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: busy ? null : createBackup,
-              icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-              label: const Text('Tạo bản sao lưu mới'),
-            ),
-          ],
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: busy ? null : createBackup,
+                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                label: const Text('Tạo bản sao lưu mới'),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (isMobile) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          headerRow,
-          const SizedBox(height: 16),
-          createCard,
-          const SizedBox(height: 16),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                listCardHeader,
-                const Divider(height: 1),
-                if (loading)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (backups.isEmpty)
-                  emptyBackupState
-                else
-                  for (var i = 0; i < backups.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    _buildBackupRow(i),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final useScroll = isMobile || box.maxWidth < 680 || box.maxHeight < 780;
+        if (useScroll) {
+          return ListView(
+            padding: EdgeInsets.all(isMobile ? 16 : 24),
+            children: [
+              headerRow,
+              const SizedBox(height: 16),
+              createCard,
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    listCardHeader,
+                    const Divider(height: 1),
+                    if (loading)
+                      const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (backups.isEmpty)
+                      emptyBackupState
+                    else
+                      for (var i = 0; i < backups.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _buildBackupRow(i),
+                      ],
                   ],
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          headerRow,
-          const SizedBox(height: 18),
-          createCard,
-          const SizedBox(height: 16),
-          Expanded(
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  listCardHeader,
-                  const Divider(height: 1),
-                  Expanded(
-                    child: loading
-                        ? const Center(child: CircularProgressIndicator())
-                        : backups.isEmpty
-                            ? emptyBackupState
-                            : ListView.separated(
-                                itemCount: backups.length,
-                                separatorBuilder: (_, _) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (_, i) => _buildBackupRow(i),
-                              ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              headerRow,
+              const SizedBox(height: 18),
+              createCard,
+              const SizedBox(height: 16),
+              Expanded(
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      listCardHeader,
+                      const Divider(height: 1),
+                      Expanded(
+                        child: loading
+                            ? const Center(child: CircularProgressIndicator())
+                            : backups.isEmpty
+                                ? emptyBackupState
+                                : ListView.separated(
+                                    itemCount: backups.length,
+                                    separatorBuilder: (_, _) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (_, i) => _buildBackupRow(i),
+                                  ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

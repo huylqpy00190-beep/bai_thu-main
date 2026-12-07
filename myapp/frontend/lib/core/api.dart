@@ -5,15 +5,20 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Api {
-  // Ưu tiên 1: Biến môi trường truyền lúc build (--dart-define=API_BASE=...)
+  // Ưu tiên 1: Biến môi trường truyền lúc build (--dart-define=API_BASE=... hoặc API_URL=...)
   static const String _envBase = String.fromEnvironment('API_BASE');
+  static const String _envUrl = String.fromEnvironment('API_URL');
 
   // Ưu tiên 2: Khi chạy Web release (Nginx/Docker proxy /api -> backend:8080)
   // Ưu tiên 3: Khi chạy dev trực tiếp trên máy cá nhân (cổng 8082 từ docker-compose)
   static const String _localDevBase = 'http://localhost:8082';
 
+  /// Callback kích hoạt khi Backend trả 401 trên phiên nội bộ để xóa AuthStore & về /login (BUG-24)
+  static FutureOr<void> Function()? onUnauthorized;
+
   static String get base {
     if (_envBase.isNotEmpty) return _envBase;
+    if (_envUrl.isNotEmpty) return _envUrl;
     if (kIsWeb && kReleaseMode) return '/api';
     return _localDevBase;
   }
@@ -94,6 +99,19 @@ class Api {
     }
 
     if (r.statusCode >= 400) {
+      final reqPath = r.request?.url.path ?? '';
+      final isAuthAttempt =
+          reqPath.endsWith('/login') || reqPath.endsWith('/register');
+      final isPublicRoute = reqPath.contains('/public/');
+      if (r.statusCode == 401 && !isAuthAttempt && !isPublicRoute) {
+        SharedPreferences.getInstance().then((prefs) async {
+          await prefs.remove('token');
+          await prefs.remove('name');
+          await prefs.remove('role');
+          await prefs.remove('permissions');
+          onUnauthorized?.call();
+        });
+      }
       final serverMessage = data is Map ? data['error'] : null;
       if (serverMessage != null && serverMessage.toString().trim().isNotEmpty) {
         throw serverMessage.toString();
@@ -164,13 +182,34 @@ class Api {
 
   static Future<Map<String, dynamic>> checkoutOrder(
     int orderId,
-    int methodId,
-  ) async {
+    int methodId, {
+    String? couponCode,
+  }) async {
+    final cleanCoupon = couponCode?.trim() ?? '';
     final data = await post(
       '/orders/$orderId/checkout',
-      <String, dynamic>{'method_id': methodId},
+      <String, dynamic>{
+        'method_id': methodId,
+        if (cleanCoupon.isNotEmpty) 'coupon_code': cleanCoupon,
+      },
     );
     return _asMap(data, 'Dữ liệu phản hồi thanh toán không hợp lệ.');
+  }
+
+  static Future<Map<String, dynamic>> checkoutTable(
+    int tableId,
+    int methodId, {
+    String? couponCode,
+  }) async {
+    final cleanCoupon = couponCode?.trim() ?? '';
+    final data = await post(
+      '/tables/$tableId/checkout',
+      <String, dynamic>{
+        'method_id': methodId,
+        if (cleanCoupon.isNotEmpty) 'coupon_code': cleanCoupon,
+      },
+    );
+    return _asMap(data, 'Dữ liệu phản hồi thanh toán bàn không hợp lệ.');
   }
 
   // ---------- NHÓM API CÔNG KHAI / KHÁCH HÀNG (KHÔNG TOKEN) ----------
@@ -232,6 +271,7 @@ class Api {
     String? customerPhone,
     String? note,
     String? clientToken,
+    String? couponCode,
   }) async {
     final payload = <String, dynamic>{
       'table_id': tableId,
@@ -242,10 +282,12 @@ class Api {
     final cleanPhone = customerPhone?.trim() ?? '';
     final cleanNote = note?.trim() ?? '';
     final cleanToken = clientToken?.trim() ?? '';
+    final cleanCoupon = couponCode?.trim() ?? '';
     if (cleanName.isNotEmpty) payload['customer_name'] = cleanName;
     if (cleanPhone.isNotEmpty) payload['customer_phone'] = cleanPhone;
     if (cleanNote.isNotEmpty) payload['note'] = cleanNote;
     if (cleanToken.isNotEmpty) payload['client_token'] = cleanToken;
+    if (cleanCoupon.isNotEmpty) payload['coupon_code'] = cleanCoupon;
 
     final data = await publicPost('/public/orders', payload);
     return _asMap(data, 'Phản hồi gửi yêu cầu gọi món không hợp lệ.');
@@ -256,13 +298,16 @@ class Api {
     required List<Map<String, dynamic>> items,
     String? note,
     int? checkoutMethodId,
+    String? couponCode,
   }) async {
+    final cleanCoupon = couponCode?.trim() ?? '';
     final payload = <String, dynamic>{
       'table_id': tableId,
       'items': items,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       if (checkoutMethodId != null && checkoutMethodId > 0)
         'checkout_method_id': checkoutMethodId,
+      if (cleanCoupon.isNotEmpty) 'coupon_code': cleanCoupon,
     };
     final data = await post('/orders', payload);
     return _asMap(data, 'Phản hồi lưu đơn POS không hợp lệ.');

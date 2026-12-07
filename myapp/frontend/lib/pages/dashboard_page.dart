@@ -132,8 +132,14 @@ class _DashboardPageState extends State<DashboardPage> {
       totalProducts = productsRaw.length;
       activeProducts = productsRaw.where((dynamic item) {
         if (item is Map) {
-          final isActive = item['is_active'];
-          return isActive == null || _isTruthy(isActive);
+          final rawAvailable = item.containsKey('is_available')
+              ? item['is_available']
+              : item['is_active'];
+          final available = rawAvailable == null || _isTruthy(rawAvailable);
+          final rawStock = item['available_stock'] ?? item['stock_quantity'];
+          final inStock =
+              rawStock == null || (double.tryParse('$rawStock') ?? 1) > 0;
+          return available && inStock;
         }
         return false;
       }).length;
@@ -674,7 +680,7 @@ class _DashboardPageState extends State<DashboardPage> {
                               barWidth: 3,
                               dotData: FlDotData(
                                 show: true,
-                                getDotPainter: (_, __, ___, ____) =>
+                                getDotPainter: (_, _, _, _) =>
                                     FlDotCirclePainter(
                                   radius: 3.8,
                                   color: AppColors.surface,
@@ -796,7 +802,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: items.length,
-                  separatorBuilder: (_, __) =>
+                  separatorBuilder: (_, _) =>
                       const SizedBox(height: AppSpacing.sm + 2),
                   itemBuilder: (_, i) => buildItemRow(i),
                 ),
@@ -828,7 +834,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 Expanded(
                   child: ListView.separated(
                     itemCount: items.length,
-                    separatorBuilder: (_, __) =>
+                    separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm + 2),
                     itemBuilder: (_, i) => buildItemRow(i),
                   ),

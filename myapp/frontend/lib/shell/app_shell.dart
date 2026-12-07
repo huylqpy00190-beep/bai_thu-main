@@ -246,36 +246,65 @@ class AppShell extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm + 2),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 4,
-                  vertical: AppSpacing.xxs,
-                ),
-                children: [
-                  if (canViewDashboard) ...[
-                    _groupHeader(Icons.insights_rounded, 'Điều hành'),
-                    _navTile(
-                      icon: Icons.dashboard_rounded,
-                      label: 'Tổng quan kinh doanh',
-                      selected: loc == '/dashboard',
-                      compact: compact,
-                      onTap: () => _navigate(context, '/dashboard', compact),
+              child: FutureBuilder<SharedPreferences>(
+                future: SharedPreferences.getInstance(),
+                builder: (_, permSnap) {
+                  final prefs = permSnap.data;
+                  final staffRole = prefs?.getString('role') ?? '';
+                  final staffPerms = prefs?.getStringList('permissions');
+                  return ListView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm + 4,
+                      vertical: AppSpacing.xxs,
                     ),
-                  ],
-                  for (final group in menu) ...[
-                    _groupHeader(group.icon, group.title),
-                    for (final item in group.items)
-                      _navTile(
-                        icon: item.icon,
-                        label: item.title,
-                        selected: loc == item.path,
-                        highlightBadge: item.path == '/layout',
-                        compact: compact,
-                        onTap: () => _navigate(context, item.path, compact),
-                      ),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                ],
+                    children: [
+                      if (canViewDashboard) ...[
+                        _groupHeader(Icons.insights_rounded, 'Điều hành'),
+                        _navTile(
+                          icon: Icons.dashboard_rounded,
+                          label: 'Tổng quan kinh doanh',
+                          selected: loc == '/dashboard',
+                          compact: compact,
+                          onTap: () => _navigate(context, '/dashboard', compact),
+                        ),
+                      ],
+                      for (final group in menu)
+                        Builder(
+                          builder: (_) {
+                            final allowedItems = group.items
+                                .where(
+                                  (item) => AuthStore.canAccessPathSync(
+                                    path: item.path,
+                                    role: staffRole,
+                                    permissions: staffPerms,
+                                  ),
+                                )
+                                .toList();
+                            if (allowedItems.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _groupHeader(group.icon, group.title),
+                                for (final item in allowedItems)
+                                  _navTile(
+                                    icon: item.icon,
+                                    label: item.title,
+                                    selected: loc == item.path,
+                                    highlightBadge: item.path == '/layout',
+                                    compact: compact,
+                                    onTap: () =>
+                                        _navigate(context, item.path, compact),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                  );
+                },
               ),
             ),
             const Divider(height: 1),
@@ -284,11 +313,12 @@ class AppShell extends StatelessWidget {
               child: Column(
                 children: [
                   AppSecondaryButton(
-                    label: 'Trang chủ Khách',
-                    icon: Icons.storefront_outlined,
+                    label: 'Quản lý Đặt bàn',
+                    icon: Icons.event_seat_outlined,
                     fullWidth: true,
                     minHeight: AppSpacing.minTouchTarget,
-                    onPressed: () => _navigate(context, '/customer', compact),
+                    onPressed: () =>
+                        _navigate(context, '/reservations', compact),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   SizedBox(
@@ -427,100 +457,114 @@ class AppShell extends StatelessWidget {
     final currentTitle = _resolvePageTitle(loc);
     final groupTitle = _resolveGroupTitle(loc);
 
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl + 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  groupTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+    return LayoutBuilder(
+      builder: (context, tbBox) {
+        final compactBar = tbBox.maxWidth < 760;
+        return Container(
+          height: 64,
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: compactBar ? AppSpacing.md : AppSpacing.xl + 4,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      groupTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      currentTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              if (loc != '/layout') ...[
+                FilledButton.icon(
+                  onPressed: () => context.go('/layout'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compactBar ? 12 : 15,
+                      vertical: 9,
+                    ),
+                    minimumSize: const Size(0, 39),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.pillAll,
+                    ),
+                  ),
+                  icon: const Icon(Icons.point_of_sale_rounded, size: 17),
+                  label: Text(
+                    compactBar ? 'POS' : 'Bán hàng POS',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  currentTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 17.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.35,
-                  ),
-                ),
+                const SizedBox(width: AppSpacing.xs + 2),
               ],
-            ),
-          ),
-          if (loc != '/layout') ...[
-            FilledButton.icon(
-              onPressed: () => context.go('/layout'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 9,
+              if (compactBar) ...[
+                IconButton(
+                  tooltip: 'Quản lý Đặt bàn',
+                  onPressed: () => context.go('/reservations'),
+                  icon: const Icon(Icons.event_seat_outlined, size: 20),
                 ),
-                minimumSize: const Size(0, 39),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppRadius.pillAll,
+              ] else ...[
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/reservations'),
+                  style: AppButtonStyles.compactOutlined.copyWith(
+                    minimumSize:
+                        const WidgetStatePropertyAll<Size>(Size(0, 39)),
+                    shape: const WidgetStatePropertyAll<OutlinedBorder>(
+                      RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+                    ),
+                  ),
+                  icon: const Icon(Icons.event_seat_outlined, size: 17),
+                  label: const Text('Lịch đặt bàn'),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              IconButton(
+                tooltip: 'Đăng xuất',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.dangerBg,
+                ),
+                onPressed: () => _confirmLogout(context),
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  color: AppColors.danger,
+                  size: 19,
                 ),
               ),
-              icon: const Icon(Icons.point_of_sale_rounded, size: 17),
-              label: const Text(
-                'Bán hàng POS',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 2),
-          ],
-          OutlinedButton.icon(
-            onPressed: () => context.go('/customer'),
-            style: AppButtonStyles.compactOutlined.copyWith(
-              minimumSize: const WidgetStatePropertyAll<Size>(Size(0, 39)),
-              shape: const WidgetStatePropertyAll<OutlinedBorder>(
-                RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
-              ),
-            ),
-            icon: const Icon(Icons.storefront_outlined, size: 17),
-            label: const Text('Trang chủ Khách'),
+            ],
           ),
-          const SizedBox(width: AppSpacing.xs),
-          TextButton.icon(
-            onPressed: () => context.go('/'),
-            icon: const Icon(Icons.home_outlined, size: 18),
-            label: const Text('Cổng chào'),
-          ),
-          const SizedBox(width: AppSpacing.xxs),
-          IconButton(
-            tooltip: 'Đăng xuất',
-            style: IconButton.styleFrom(
-              backgroundColor: AppColors.dangerBg,
-            ),
-            onPressed: () => _confirmLogout(context),
-            icon: const Icon(
-              Icons.logout_rounded,
-              color: AppColors.danger,
-              size: 19,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -639,11 +683,11 @@ class AppShell extends StatelessWidget {
                   ),
                   actions: [
                     IconButton(
-                      tooltip: 'Trang chủ Khách',
-                      icon: const Icon(Icons.storefront_outlined),
+                      tooltip: 'Quản lý Đặt bàn',
+                      icon: const Icon(Icons.event_seat_outlined),
                       onPressed: () {
                         FocusManager.instance.primaryFocus?.unfocus();
-                        context.go('/customer');
+                        context.go('/reservations');
                       },
                     ),
                     IconButton(

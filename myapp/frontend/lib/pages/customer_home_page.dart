@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api.dart';
 import '../core/app_theme.dart';
+import '../core/category_tree.dart';
+import '../core/coupon_helper.dart';
 import '../core/customer_session_storage.dart';
 import '../core/format.dart';
+import '../core/happy_hour_helper.dart';
+import '../core/item_note_helper.dart';
 import '../widgets/common/app_ui.dart';
 
 class _CartItem {
-  final Map<String, dynamic> product;
+  Map<String, dynamic> product;
   int quantity;
   String note;
 
@@ -41,10 +45,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   List<Map<String, dynamic>> _products = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _tables = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _areas = <Map<String, dynamic>>[];
-  List<String> _quickItemNotes = <String>[];
+  List<Map<String, dynamic>> _itemNotes = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _coupons = <Map<String, dynamic>>[];
+  Map<String, dynamic>? _activeHappyHour;
+  List<Map<String, dynamic>> _todayHappyHours = <Map<String, dynamic>>[];
 
   int? _selectedCategoryId;
+  int? _selectedSubCategoryId;
   int? _selectedTableId;
+  String? _selectedCouponCode;
   String _searchQuery = '';
 
   final Map<int, _CartItem> _cart = <int, _CartItem>{};
@@ -122,10 +131,21 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         _products = ((menuData['products'] as List?) ?? const <dynamic>[])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
-        _quickItemNotes =
-            ((menuData['item_notes'] as List?) ?? const <dynamic>[])
-                .map((e) => '${(e as Map)['content'] ?? ''}'.trim())
-                .where((s) => s.isNotEmpty)
+        _itemNotes = ((menuData['item_notes'] as List?) ?? const <dynamic>[])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        _coupons = ((menuData['coupons'] as List?) ?? const <dynamic>[])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        _activeHappyHour = menuData['active_happy_hour'] is Map
+            ? Map<String, dynamic>.from(menuData['active_happy_hour'] as Map)
+            : null;
+        _todayHappyHours =
+            ((menuData['today_happy_hours'] as List?) ?? const <dynamic>[])
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
                 .toList();
         _areas = ((tableData['areas'] as List?) ?? const <dynamic>[])
             .map((e) => Map<String, dynamic>.from(e as Map))
@@ -165,15 +185,35 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
   List<Map<String, dynamic>> get _filteredProducts {
     final query = _searchQuery.trim().toLowerCase();
+    final Set<int>? allowedCategoryIds = _selectedSubCategoryId != null
+        ? <int>{_selectedSubCategoryId!}
+        : (_selectedCategoryId != null
+              ? CategoryTree.matchingCategoryIds(
+                  _categories,
+                  _selectedCategoryId!,
+                )
+              : null);
     return _products.where((p) {
-      if (_selectedCategoryId != null &&
-          '${p['category_id']}' != '$_selectedCategoryId') {
-        return false;
+      if (allowedCategoryIds != null) {
+        final pidCat = int.tryParse('${p['category_id'] ?? ''}');
+        final parentCat = int.tryParse('${p['parent_category_id'] ?? ''}');
+        final matchedDirect =
+            pidCat != null && allowedCategoryIds.contains(pidCat);
+        final matchedByParent =
+            _selectedSubCategoryId == null &&
+            parentCat != null &&
+            parentCat == _selectedCategoryId;
+        if (!matchedDirect && !matchedByParent) {
+          return false;
+        }
       }
       if (query.isEmpty) return true;
       final name = '${p['product_name'] ?? ''}'.toLowerCase();
       final desc = '${p['description'] ?? ''}'.toLowerCase();
-      final cat = '${p['category_name'] ?? ''}'.toLowerCase();
+      final cat = CategoryTree.formatProductCategoryLabel(
+        p,
+        _categories,
+      ).toLowerCase();
       return name.contains(query) || desc.contains(query) || cat.contains(query);
     }).toList();
   }
@@ -206,7 +246,27 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   double get _cartTax =>
       _cart.values.fold<double>(0.0, (sum, item) => sum + item.lineTax);
 
-  double get _cartTotal => _cartSubtotal + _cartTax;
+  double get _cartGross => _cartSubtotal + _cartTax;
+
+  Map<String, dynamic>? get _selectedCoupon =>
+      CouponHelper.findByCode(_coupons, _selectedCouponCode);
+
+  double get _cartDiscount =>
+      CouponHelper.calculateDiscount(_selectedCoupon, _cartGross);
+
+  String? get _effectiveCouponCode {
+    final code = (_selectedCouponCode ?? '').trim();
+    if (code.isEmpty) return null;
+    final matched = _selectedCoupon;
+    if (matched != null &&
+        _cartGross + 0.001 < CouponHelper.minOrderOf(matched)) {
+      return null;
+    }
+    return code;
+  }
+
+  double get _cartTotal =>
+      (_cartGross - _cartDiscount).clamp(0.0, double.infinity);
 
   void _notifyCartChanged() {
     _cartRevision.value++;
@@ -233,6 +293,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     for (final entry in _cart.entries) {
       final latest = latestById[entry.key];
       if (latest == null) continue;
+      entry.value.product = latest;
       final stock = _availableStock(latest);
       if (stock != null) {
         if (stock <= 0) {
@@ -325,17 +386,17 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
 
   Future<void> _editCartItemNote(_CartItem item) async {
-    final suggestions = _quickItemNotes.isNotEmpty
-        ? _quickItemNotes
-        : const <String>['Ít cay', 'Không hành', 'Ít đá', 'Mang lên trước'];
+    final suggestions = ItemNoteHelper.suggestionsForProduct(
+      product: item.product,
+      allItemNotes: _itemNotes,
+      categories: _categories,
+    );
 
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (_) => _CartItemNoteDialog(
-        itemName: item.name,
-        initialNote: item.note,
-        suggestions: suggestions,
-      ),
+    final saved = await showSmartItemNoteDialog(
+      context,
+      itemName: item.name,
+      initialNote: item.note,
+      suggestions: suggestions,
     );
     if (saved != null) {
       item.note = saved;
@@ -645,6 +706,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         customerPhone: phone,
         note: _orderNoteController.text.trim(),
         clientToken: clientToken,
+        couponCode: _effectiveCouponCode,
       );
 
       if (!mounted) return;
@@ -659,6 +721,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       }
 
       _cart.clear();
+      _selectedCouponCode = null;
       _orderNoteController.clear();
 
       final code =
@@ -793,7 +856,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           maxChildSize: 0.95,
           builder: (_, scrollController) => ValueListenableBuilder<int>(
             valueListenable: _cartRevision,
-            builder: (_, __, ___) => _buildCartPanelContent(
+            builder: (_, _, _) => _buildCartPanelContent(
               isBottomSheet: true,
               scrollController: scrollController,
             ),
@@ -1143,13 +1206,40 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             ),
           ],
           const SizedBox(height: 12),
-          Text(
-            'Tổng đơn: ${formatMoney(order['total_amount'])}',
-            style: const TextStyle(
-              color: AppColors.primaryDark,
-              fontWeight: FontWeight.w800,
-              fontSize: 15.5,
-            ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                'Tổng đơn: ${formatMoney(order['total_amount'])}',
+                style: const TextStyle(
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15.5,
+                ),
+              ),
+              if ((double.tryParse('${order['discount_amount'] ?? 0}') ?? 0) >
+                  0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.successBg,
+                    borderRadius: AppRadius.pillAll,
+                  ),
+                  child: Text(
+                    'Đã giảm ${formatMoney(order['discount_amount'])}',
+                    style: const TextStyle(
+                      color: AppColors.primaryDark,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -1165,6 +1255,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final stock = _availableStock(product);
     final outOfStock = stock != null && stock <= 0;
     final lowStock = stock != null && stock > 0 && stock <= 5;
+    final hhPct = double.tryParse('${product['happy_hour_percent'] ?? 0}') ?? 0;
     final placeholderIcon = switch (foodType) {
       'DRINK' => Icons.local_cafe_rounded,
       'OTHER' => Icons.bakery_dining_rounded,
@@ -1199,7 +1290,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               child: Image.network(
                 imageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => placeholder(),
+                errorBuilder: (_, _, _) => placeholder(),
               ),
             ),
           );
@@ -1210,6 +1301,26 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           opacity: outOfStock ? 0.48 : 1.0,
           child: baseImage,
         ),
+        if (!outOfStock && hhPct > 0)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.primaryDark,
+                borderRadius: AppRadius.pillAll,
+              ),
+              child: Text(
+                '-${HappyHourHelper.formatPercent(hhPct)}% Giờ vàng',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
         if (outOfStock)
           Positioned(
             top: 8,
@@ -1398,7 +1509,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '${product['category_name'] ?? ''}',
+              CategoryTree.formatProductCategoryLabel(product, _categories),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1439,17 +1550,49 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    formatMoney(product['price']),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: outOfStock
-                          ? AppColors.textMuted
-                          : AppTheme.primaryDark,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Builder(
+                    builder: (_) {
+                      final hhPct =
+                          double.tryParse(
+                            '${product['happy_hour_percent'] ?? 0}',
+                          ) ??
+                          0;
+                      final origPrice =
+                          double.tryParse(
+                            '${product['original_price'] ?? 0}',
+                          ) ??
+                          0;
+                      final curPrice =
+                          double.tryParse('${product['price'] ?? 0}') ?? 0;
+                      return Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            formatMoney(product['price']),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: outOfStock
+                                  ? AppColors.textMuted
+                                  : AppTheme.primaryDark,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (hhPct > 0 && origPrice > curPrice)
+                            Text(
+                              formatMoney(origPrice),
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 if (stock != null && stock > 5)
@@ -1572,43 +1715,120 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: _buildActiveOrderTracker(),
-              ),
-            ),
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _StickyCategoryHeaderDelegate(
-                child: Container(
-                  color: AppColors.background,
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  alignment: Alignment.centerLeft,
-                  child: AppFilterPicker<int?>(
-                    title: 'Chọn danh mục thực đơn',
-                    prefixLabel: 'Danh mục',
-                    icon: Icons.restaurant_menu_rounded,
-                    scrollableDesktop: true,
-                    value: _selectedCategoryId,
-                    options: <AppFilterOption<int?>>[
-                      AppFilterOption<int?>(
-                        value: null,
-                        label: 'Tất cả (${_products.length})',
-                      ),
-                      for (final cat in _categories)
-                        AppFilterOption<int?>(
-                          value: int.tryParse('${cat['id']}'),
-                          label: '${cat['category_name'] ?? ''}',
-                        ),
-                    ],
-                    onChanged: (int? next) =>
-                        setState(() => _selectedCategoryId = next),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _buildActiveOrderTracker(),
+                    HappyHourBanner(
+                      activeHappyHour: _activeHappyHour,
+                      todayHappyHours: _todayHappyHours,
+                    ),
+                  ],
                 ),
               ),
+            ),
+            Builder(
+              builder: (_) {
+                final rootCats = CategoryTree.rootCategories(_categories);
+                final subCats = _selectedCategoryId == null
+                    ? const <Map<String, dynamic>>[]
+                    : CategoryTree.childrenOf(
+                        _categories,
+                        _selectedCategoryId!,
+                      );
+                final selectedRoot = _selectedCategoryId == null
+                    ? null
+                    : rootCats
+                          .where(
+                            (c) => CategoryTree.idOf(c) == _selectedCategoryId,
+                          )
+                          .firstOrNull;
+                final selectedRootName = selectedRoot == null
+                    ? ''
+                    : CategoryTree.nameOf(selectedRoot);
+
+                return SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _StickyCategoryHeaderDelegate(
+                    extent: subCats.isNotEmpty ? 112 : 66,
+                    child: Container(
+                      color: AppColors.background,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          AppFilterPicker<int?>(
+                            title: 'Chọn danh mục thực đơn',
+                            prefixLabel: 'Danh mục',
+                            icon: Icons.restaurant_menu_rounded,
+                            scrollableDesktop: true,
+                            value: _selectedCategoryId,
+                            options: <AppFilterOption<int?>>[
+                              AppFilterOption<int?>(
+                                value: null,
+                                label: 'Tất cả (${_products.length})',
+                              ),
+                              for (final cat in rootCats)
+                                AppFilterOption<int?>(
+                                  value: CategoryTree.idOf(cat),
+                                  label: CategoryTree.nameOf(cat),
+                                ),
+                            ],
+                            onChanged: (int? next) => setState(() {
+                              _selectedCategoryId = next;
+                              _selectedSubCategoryId = null;
+                            }),
+                          ),
+                          if (subCats.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 34,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: <Widget>[
+                                  ChoiceChip(
+                                    label: Text(
+                                      selectedRootName.isEmpty
+                                          ? 'Tất cả nhóm con'
+                                          : 'Tất cả $selectedRootName',
+                                    ),
+                                    selected: _selectedSubCategoryId == null,
+                                    visualDensity: VisualDensity.compact,
+                                    onSelected: (_) => setState(
+                                      () => _selectedSubCategoryId = null,
+                                    ),
+                                  ),
+                                  for (final sub in subCats) ...<Widget>[
+                                    const SizedBox(width: 8),
+                                    ChoiceChip(
+                                      label: Text(CategoryTree.nameOf(sub)),
+                                      selected:
+                                          _selectedSubCategoryId ==
+                                          CategoryTree.idOf(sub),
+                                      visualDensity: VisualDensity.compact,
+                                      onSelected: (_) => setState(
+                                        () => _selectedSubCategoryId =
+                                            CategoryTree.idOf(sub),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
             if (products.isEmpty)
               SliverToBoxAdapter(
@@ -1881,6 +2101,16 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                     ),
                   ),
               const SizedBox(height: 8),
+              CouponSelectorCard(
+                availableCoupons: _coupons,
+                selectedCode: _selectedCouponCode,
+                grossAmount: _cartGross,
+                onSelectCode: (nextCode) {
+                  _selectedCouponCode = nextCode;
+                  _notifyCartChanged();
+                },
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _customerNameController,
                 decoration: const InputDecoration(
@@ -1922,7 +2152,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             top: false,
             child: Column(
               children: <Widget>[
-                if (_cartTax > 0) ...<Widget>[
+                if (_cartTax > 0 || _cartDiscount > 0) ...<Widget>[
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
@@ -1933,17 +2163,41 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                       Text(formatMoney(_cartSubtotal)),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      const Text(
-                        'Thuế VAT',
-                        style: TextStyle(color: AppTheme.textSecondary),
-                      ),
-                      Text(formatMoney(_cartTax)),
-                    ],
-                  ),
+                  if (_cartTax > 0) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        const Text(
+                          'Thuế VAT',
+                          style: TextStyle(color: AppTheme.textSecondary),
+                        ),
+                        Text(formatMoney(_cartTax)),
+                      ],
+                    ),
+                  ],
+                  if (_cartDiscount > 0) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          'Mã giảm giá (${_selectedCouponCode ?? ''})',
+                          style: const TextStyle(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '-${formatMoney(_cartDiscount)}',
+                          style: const TextStyle(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 6),
                 ],
                 Row(
@@ -2198,14 +2452,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
 class _StickyCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget child;
+  final double extent;
 
-  _StickyCategoryHeaderDelegate({required this.child});
-
-  @override
-  double get minExtent => 58;
+  _StickyCategoryHeaderDelegate({required this.child, this.extent = 58});
 
   @override
-  double get maxExtent => 58;
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
 
   @override
   Widget build(
@@ -2224,97 +2479,6 @@ class _StickyCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _StickyCategoryHeaderDelegate oldDelegate) =>
       true;
-}
-
-class _CartItemNoteDialog extends StatefulWidget {
-  final String itemName;
-  final String initialNote;
-  final List<String> suggestions;
-
-  const _CartItemNoteDialog({
-    required this.itemName,
-    required this.initialNote,
-    required this.suggestions,
-  });
-
-  @override
-  State<_CartItemNoteDialog> createState() => _CartItemNoteDialogState();
-}
-
-class _CartItemNoteDialogState extends State<_CartItemNoteDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialNote);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Ghi chú món: ${widget.itemName}'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final s in widget.suggestions)
-                    ActionChip(
-                      label: Text(s, style: const TextStyle(fontSize: 12)),
-                      onPressed: () {
-                        final cur = _controller.text.trim();
-                        setState(() {
-                          _controller.text = cur.isEmpty ? s : '$cur, $s';
-                        });
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _controller,
-                maxLength: 200,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Yêu cầu riêng cho món này',
-                  hintText: 'Ví dụ: Ít cay, không hành...',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            Navigator.of(context).pop();
-          },
-          child: const Text('Hủy'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            Navigator.of(context).pop(_controller.text.trim());
-          },
-          child: const Text('Lưu ghi chú'),
-        ),
-      ],
-    );
-  }
 }
 
 class _OrderLookupDialog extends StatefulWidget {

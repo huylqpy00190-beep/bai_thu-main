@@ -15,6 +15,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
       <String, TextEditingController>{};
   bool loading = true;
   bool saving = false;
+  bool isOpen = true;
 
   static const Map<String, String> labels = <String, String>{
     'store_name': 'Tên nhà hàng / cửa hàng *',
@@ -81,6 +82,8 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
     try {
       final Map<dynamic, dynamic> data =
           await Api.get('/settings') as Map<dynamic, dynamic>;
+      final rawOpen = '${data['is_open'] ?? '1'}'.trim().toLowerCase();
+      isOpen = rawOpen != '0' && rawOpen != 'false' && rawOpen != 'closed';
       for (final String key in labels.keys) {
         final String textValue =
             '${data[key] ?? (key == 'currency' ? 'VND' : '')}';
@@ -91,6 +94,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
         }
       }
     } catch (e) {
+      isOpen = true;
       for (final String key in labels.keys) {
         fields.putIfAbsent(
           key,
@@ -142,6 +146,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
           entry.key: entry.key == 'currency'
               ? entry.value.text.trim().toUpperCase()
               : entry.value.text.trim(),
+        'is_open': isOpen ? '1' : '0',
       });
       _notify('Đã lưu cấu hình thông tin cửa hàng thành công!');
     } catch (e) {
@@ -318,6 +323,51 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
             Expanded(
               child: ListView(
                 children: <Widget>[
+                  Card(
+                    child: SwitchListTile.adaptive(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 8,
+                      ),
+                      secondary: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: isOpen ? AppTheme.successBg : AppTheme.dangerBg,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(
+                          isOpen
+                              ? Icons.meeting_room_outlined
+                              : Icons.door_front_door_outlined,
+                          color: isOpen ? AppTheme.success : AppTheme.danger,
+                          size: 21,
+                        ),
+                      ),
+                      title: Text(
+                        isOpen
+                            ? 'Trạng thái phục vụ: Đang mở cửa đón khách'
+                            : 'Trạng thái phục vụ: Tạm nghỉ nhận đơn trực tuyến',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15.5,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Đồng bộ trực tiếp lên Cổng chào và chặn/mở nhận đơn từ Thực đơn tại bàn của khách.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                      value: isOpen,
+                      onChanged: saving
+                          ? null
+                          : (bool next) => setState(() => isOpen = next),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(22),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 
-class FormDialogShell extends StatelessWidget {
+class FormDialogShell extends StatefulWidget {
   final String title;
   final String? subtitle;
   final IconData icon;
@@ -32,27 +32,42 @@ class FormDialogShell extends StatelessWidget {
   });
 
   @override
+  State<FormDialogShell> createState() => _FormDialogShellState();
+}
+
+class _FormDialogShellState extends State<FormDialogShell> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final accentColor = isDanger ? AppColors.danger : AppColors.primary;
-    final accentBg = isDanger ? AppColors.dangerBg : AppColors.primarySoft;
+    final accentColor = widget.isDanger ? AppColors.danger : AppColors.primary;
+    final accentBg =
+        widget.isDanger ? AppColors.dangerBg : AppColors.primarySoft;
     final media = MediaQuery.of(context);
     final isMobile = AppBreakpoints.isMobileWidth(media.size.width);
     final keyboardInset = media.viewInsets.bottom;
+    final safeVertical = media.padding.top + media.padding.bottom;
     final availableHeight =
-        (media.size.height - keyboardInset - (isMobile ? 24 : 48))
-            .clamp(220.0, media.size.height * 0.9);
+        (media.size.height - keyboardInset - safeVertical - (isMobile ? 20 : 48))
+            .clamp(200.0, media.size.height * 0.9);
 
     return PopScope(
-      canPop: !isSubmitting,
+      canPop: !widget.isSubmitting,
       child: Dialog(
         insetPadding: EdgeInsets.symmetric(
           horizontal: isMobile ? AppSpacing.md - 4 : AppSpacing.lg,
-          vertical: isMobile ? AppSpacing.md - 4 : AppSpacing.lg,
+          vertical: isMobile ? AppSpacing.sm + 2 : AppSpacing.lg,
         ),
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: maxWidth,
+            maxWidth: widget.maxWidth,
             maxHeight: availableHeight,
           ),
           child: Column(
@@ -77,7 +92,7 @@ class FormDialogShell extends StatelessWidget {
                         borderRadius: AppRadius.mdAll,
                       ),
                       child: Icon(
-                        icon,
+                        widget.icon,
                         color: accentColor,
                         size: isMobile ? 20 : 22,
                       ),
@@ -88,18 +103,18 @@ class FormDialogShell extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            title,
+                            widget.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.sectionTitle.copyWith(
                               fontSize: isMobile ? 16.5 : 18,
                             ),
                           ),
-                          if (subtitle != null &&
-                              subtitle!.trim().isNotEmpty) ...[
+                          if (widget.subtitle != null &&
+                              widget.subtitle!.trim().isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Text(
-                              subtitle!,
+                              widget.subtitle!,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.caption,
@@ -110,11 +125,11 @@ class FormDialogShell extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'Đóng',
-                      onPressed: isSubmitting
+                      onPressed: widget.isSubmitting
                           ? null
                           : () {
                               FocusScope.of(context).unfocus();
-                              onCancel();
+                              widget.onCancel();
                             },
                       icon: const Icon(
                         Icons.close_rounded,
@@ -126,59 +141,69 @@ class FormDialogShell extends StatelessWidget {
               ),
               const Divider(height: 1),
               Flexible(
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.all(
-                    isMobile ? AppSpacing.md + 2 : AppSpacing.lg - 2,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (errorText != null &&
-                          errorText!.trim().isNotEmpty) ...[
-                        Container(
-                          margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.sm + 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.dangerBg,
-                            borderRadius: AppRadius.mdAll,
-                            border: Border.all(
-                              color: AppColors.danger.withValues(alpha: 0.35),
+                child: Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    primary: false,
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.all(
+                      isMobile ? AppSpacing.md : AppSpacing.lg - 2,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.errorText != null &&
+                            widget.errorText!.trim().isNotEmpty) ...[
+                          Container(
+                            margin:
+                                const EdgeInsets.only(bottom: AppSpacing.md),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm + 2,
                             ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(top: 1),
-                                child: Icon(
-                                  Icons.error_outline_rounded,
-                                  color: AppColors.danger,
-                                  size: 18,
-                                ),
+                            decoration: BoxDecoration(
+                              color: AppColors.dangerBg,
+                              borderRadius: AppRadius.mdAll,
+                              border: Border.all(
+                                color: AppColors.danger.withValues(alpha: 0.35),
                               ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  errorText!,
-                                  style: AppTextStyles.body.copyWith(
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 1),
+                                  child: Icon(
+                                    Icons.error_outline_rounded,
                                     color: AppColors.danger,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                    size: 18,
                                   ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    widget.errorText!,
+                                    style: AppTextStyles.body.copyWith(
+                                      color: AppColors.danger,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
+                        widget.child,
                       ],
-                      child,
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -199,13 +224,13 @@ class FormDialogShell extends StatelessWidget {
                                   AppSpacing.minTouchTarget,
                                 ),
                               ),
-                              onPressed: isSubmitting
+                              onPressed: widget.isSubmitting
                                   ? null
                                   : () {
                                       FocusScope.of(context).unfocus();
-                                      onCancel();
+                                      widget.onCancel();
                                     },
-                              child: Text(cancelLabel),
+                              child: Text(widget.cancelLabel),
                             ),
                           ),
                           const SizedBox(width: AppSpacing.sm + 2),
@@ -227,13 +252,13 @@ class FormDialogShell extends StatelessWidget {
                                 AppSpacing.minTouchTarget,
                               ),
                             ),
-                            onPressed: isSubmitting
+                            onPressed: widget.isSubmitting
                                 ? null
                                 : () {
                                     FocusScope.of(context).unfocus();
-                                    onCancel();
+                                    widget.onCancel();
                                   },
-                            child: Text(cancelLabel),
+                            child: Text(widget.cancelLabel),
                           ),
                           _buildSubmitButton(),
                         ],
@@ -251,16 +276,17 @@ class FormDialogShell extends StatelessWidget {
       builder: (context) => FilledButton.icon(
         style: FilledButton.styleFrom(
           minimumSize: const Size(124, AppSpacing.minTouchTarget),
-          backgroundColor: isDanger ? AppColors.danger : AppColors.primary,
+          backgroundColor:
+              widget.isDanger ? AppColors.danger : AppColors.primary,
           foregroundColor: Colors.white,
         ),
-        onPressed: (isSubmitting || onSubmit == null)
+        onPressed: (widget.isSubmitting || widget.onSubmit == null)
             ? null
             : () {
                 FocusScope.of(context).unfocus();
-                onSubmit!();
+                widget.onSubmit!();
               },
-        icon: isSubmitting
+        icon: widget.isSubmitting
             ? const SizedBox(
                 width: 16,
                 height: 16,
@@ -270,13 +296,13 @@ class FormDialogShell extends StatelessWidget {
                 ),
               )
             : Icon(
-                isDanger
+                widget.isDanger
                     ? Icons.delete_outline_rounded
                     : Icons.check_circle_outline_rounded,
                 size: 18,
               ),
         label: Text(
-          isSubmitting ? 'Đang xử lý...' : submitLabel,
+          widget.isSubmitting ? 'Đang xử lý...' : widget.submitLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w700),

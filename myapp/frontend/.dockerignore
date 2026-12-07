@@ -1,6 +1,7 @@
-.dart_tool
-build
-.idea
-*.iml
-.dockerignore
-Dockerfile
+.dart_tool/
+build/
+test/
+*.sql
+backup.sql
+*.log
+.DS_Store

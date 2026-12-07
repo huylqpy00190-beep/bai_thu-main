@@ -1,199 +1,229 @@
 # 🍽️ Hướng Dẫn Sử Dụng Hệ Thống Quản Lý & Bán Hàng Nhà Hàng (Restaurant POS)
 
-Chào mừng bạn đến với **Restaurant POS** — ứng dụng gọi món tại bàn, thu ngân POS và quản trị nhà hàng/quán ăn hoạt động mượt mà trên **Điện thoại di động**, **Máy tính bảng (Tablet)** và **Máy tính để bàn (Web/Desktop)**.
+**Restaurant POS** là hệ thống **Gọi món tại bàn cho Thực khách** kết hợp **Thu ngân POS & Quản trị nhà hàng toàn diện**, được thiết kế đồng nhất theo phong cách **Minimalist Light Bento & Botanical Emerald** hoạt động mượt mà trên **Điện thoại (iOS / Android)**, **Máy tính bảng (Tablet)** và **Trình duyệt Web / Máy tính để bàn**.
 
-Tài liệu này được biên soạn theo ngôn ngữ dễ hiểu, hướng dẫn từng bước cho **Khách hàng**, **Thu ngân / Phục vụ**, **Quản lý / Chủ quán** cũng như người cài đặt hệ thống.
+Tài liệu này hướng dẫn chi tiết từng bước sử dụng phiên bản hiện tại của ứng dụng dành cho **Khách hàng**, **Thu ngân / Phục vụ**, **Quản lý / Chủ quán** và **Kỹ thuật viên cài đặt**.
 
 ---
 
 ## 📌 Mục lục nhanh
 
-1. [Tổng quan 2 không gian sử dụng](#1-tổng-quan-2-không-gian-sử-dụng)
+1. [Tổng quan Cổng chào & 2 không gian sử dụng](#1-tổng-quan-cổng-chào--2-không-gian-sử-dụng)
 2. [Hướng dẫn dành cho Khách hàng gọi món tại bàn](#2-hướng-dẫn-dành-cho-khách-hàng-gọi-món-tại-bàn)
 3. [Hướng dẫn dành cho Thu ngân & Phục vụ (Bán hàng POS)](#3-hướng-dẫn-dành-cho-thu-ngân--phục-vụ-bán-hàng-pos)
 4. [Hướng dẫn dành cho Quản lý & Chủ quán](#4-hướng-dẫn-dành-cho-quản-lý--chủ-quán)
-5. [Hướng dẫn khởi chạy hệ thống (Kỹ thuật)](#5-hướng-dẫn-khởi-chạy-hệ-thống-kỹ-thuật)
-6. [Câu hỏi & Xử lý sự cố thường gặp](#6-câu-hỏi--xử-lý-sự-cố-thường-gặp)
+5. [Hướng dẫn cài đặt & khởi chạy hệ thống](#5-hướng-dẫn-cài-đặt--khởi-chạy-hệ-thống)
+6. [Câu hỏi & Xử lý tình huống thường gặp](#6-câu-hỏi--xử-lý-tình-huống-thường-gặp)
 
 ---
 
-## 1. Tổng quan 2 không gian sử dụng
+## 1. Tổng quan Cổng chào & 2 không gian sử dụng
 
-Khi mở ứng dụng lần đầu, màn hình chào sẽ hiển thị **2 lựa chọn rõ ràng**:
+Khi truy cập ứng dụng (trên App điện thoại hoặc trên Web tại `http://localhost:8083`), bạn sẽ thấy **Cổng chào thông minh** tự động thích ứng theo kích thước màn hình:
 
-| Không gian | Dành cho ai? | Có cần đăng nhập? | Chức năng chính |
+- **Hiển thị thông tin trực tiếp của quán**: Tên quán, địa chỉ, trạng thái `Mở cửa` / `Tạm nghỉ`, số hotline hỗ trợ và **số lượng bàn đang trống theo thời gian thực** (ví dụ: `3/3 bàn trống`).
+- **Chỉ hiển thị dữ liệu thật của quán**:
+  - Nếu quán đang có món mở bán (`Tồn kho > 0`), cổng chào hiển thị mục **Món đang phục vụ** để khách chạm mở đặt ngay.
+  - Nếu quán tạm thời chưa có món còn hàng, trên **Điện thoại** mục này sẽ tự ẩn gọn; trên **Máy tính/Web** sẽ hiển thị **Sơ đồ bàn trực tiếp tại quán** (`Bàn trống` / `Đang phục vụ`) — tuyệt đối không gợi ý món ảo mà quán không có.
+- **Phân tách rõ 2 luồng người dùng**:
+
+| Không gian | Dành cho ai? | Đăng nhập? | Lối vào trên Cổng chào |
 |---|---|---|---|
-| **Thực đơn & Đặt món cho Khách hàng** (`/customer`) | Thực khách ngồi tại quán | **Không cần** | Chọn bàn trống, xem ảnh món ăn, thêm món vào giỏ, gửi yêu cầu xuống quầy và xem mã đơn / tổng tiền. |
-| **Đăng nhập Nhân viên / Quản lý** (`/login`) | Thu ngân, Quản lý, Chủ quán | **Có** *(do Quản trị viên cấp)* | Bán hàng tại quầy POS, gọi thêm món cho bàn đang ngồi, thanh toán hóa đơn, quản lý thực đơn, tồn kho, nhân sự và xem báo cáo doanh thu. |
+| **Thực đơn & Đặt món** (`/customer`) | Thực khách ngồi tại bàn | **Không cần tài khoản** | Nút xanh **`Xem Thực đơn & Đặt món`** (hoặc chạm vào thẻ thực đơn / sơ đồ bàn). |
+| **Quầy POS & Quản trị** (`/login` → `/dashboard` hoặc `/layout`) | Thu ngân, Phục vụ, Quản lý, Chủ quán | **Bắt buộc đăng nhập** *(tài khoản nội bộ)* | Nút tối màu **`Đăng nhập Nhân viên`** / **`Đăng nhập`** *(nếu máy đã đăng nhập sẵn sẽ hiện tên nhân viên & nút **`Mở POS` / `Vào không gian POS`**)*. |
 
-> **Lưu ý bảo mật:** Trang đăng nhập nhân viên **không có nút tự đăng ký**. Chỉ Quản trị viên (`Quản trị viên toàn quyền`) mới được tạo và cấp tài khoản cho nhân viên trong mục **Nhân viên** để đảm bảo an toàn dữ liệu cửa hàng.
+> 🔒 **Quy tắc bảo mật nội bộ:** Màn hình đăng nhập nhân viên (`/login`) **không có chức năng tự đăng ký công khai**. Chỉ **Quản trị viên (`ADMIN`)** mới có quyền tạo, phân quyền hoặc khóa tài khoản nhân sự trong mục **Nhân viên**.
 
 ---
 
 ## 2. Hướng dẫn dành cho Khách hàng gọi món tại bàn
 
-Khách hàng mở trang **Thực đơn & Đặt món** trên điện thoại hoặc máy tính bảng tại bàn và thực hiện 4 bước đơn giản:
+Thực khách mở trang **Thực đơn & Đặt món** trên điện thoại cá nhân hoặc máy tính bảng tại bàn và thực hiện theo **4 bước**:
 
-### Bước 1: Chọn bàn đang ngồi
-1. Nhấn nút **Chọn bàn** ở góc trên màn hình.
-2. Danh sách bàn hiển thị rõ trạng thái từng bàn:
-   - 🟢 **Bàn trống**: Có thể chạm để chọn ngay.
-   - 🔴 **Đang có khách** / 🟡 **Đã đặt trước**: Đã bị khóa để tránh khách chọn nhầm bàn của người khác.
+### Bước 1: Chọn đúng bàn đang ngồi
+1. Nhấn nút **`Chọn bàn`** ở thanh trên cùng (hoặc khung **`Chạm để chọn số bàn đang ngồi *`** trong giỏ hàng).
+2. Bảng **Chọn bàn đang ngồi** hiển thị trực quan từng bàn theo khu vực:
+   - 🟢 **Bàn trống**: Chạm để chọn ngay.
+   - 🔴 **Đang có khách** / 🟡 **Đã đặt trước**: Tự động khóa chọn để khách không gửi nhầm đơn vào bàn đang ngồi của người khác.
 
-### Bước 2: Xem thực đơn, lọc món và xem hình ảnh
-- **Tìm món nhanh**: Gõ tên món vào ô *Tìm món ăn, đồ uống...*.
-- **Lọc theo danh mục**:
-  - Trên **điện thoại**: Nhấn vào nút **Danh mục: Tất cả** để mở bảng chọn nhóm món gọn gàng.
-  - Trên **máy tính**: Nhấn trực tiếp vào từng thẻ nhóm món trên thanh ngang.
-- **Xem chi tiết món**: Chạm vào ảnh hoặc tên món để xem hình ảnh phóng to, mô tả nguyên liệu và giá bán.
-- **Kiểm soát tồn kho tự động**:
-  - Món còn ít sẽ hiện nhãn nhắc **`Còn X`**.
-  - Món đã hết (`Tồn kho = 0`) sẽ hiện nhãn **`Hết hàng`** và tự động khóa nút chọn để khách không đặt nhầm.
+### Bước 2: Xem thực đơn, tìm kiếm & kiểm tra tồn kho
+- **Tìm nhanh**: Nhập tên món vào ô *Tìm nhanh tên món ăn, đồ uống...* ở phía trên.
+- **Lọc theo nhóm món**:
+  - Trên **Điện thoại**: Chạm nút lọc danh mục để chọn nhóm món gọn gàng.
+  - Trên **Máy tính / Tablet**: Chạm trực tiếp vào các thẻ nhóm món trên thanh ngang (*Tất cả*, *Đồ ăn*, *Đồ uống*...).
+- **Xem chi tiết món**: Chạm vào hình ảnh hoặc tên món để xem ảnh lớn, mô tả chi tiết và giá bán.
+- **Tự động kiểm soát số lượng tồn kho**:
+  - Món còn hàng hiển thị nhãn **`Còn X`** và tự giới hạn nút **`+`** không vượt quá số phần hiện có trong kho.
+  - Món đã hết (`Tồn kho = 0`) hiển thị nhãn **`Hết hàng`** và khóa nút thêm vào giỏ.
 
-### Bước 3: Thêm món & Ghi chú khẩu vị
-1. Nhấn nút **Thêm** dưới món ăn muốn gọi, dùng nút **`-` / `+`** để chỉnh số lượng (hệ thống tự giới hạn tối đa theo số lượng tồn kho hiện có).
-2. Nhấn thanh **Xem giỏ hàng** ở cuối màn hình để kiểm tra lại các món đã chọn.
-3. Có thể chọn nhanh hoặc nhập ghi chú cho từng món (ví dụ: *Ít đá, Không hành, Ít cay...*) và chọn **Dùng tại bàn** hoặc **Mang đi / Đặt trước**.
+### Bước 3: Chỉnh giỏ hàng, Chọn mã giảm giá & Ghi chú khẩu vị riêng
+1. Bấm **`+ Thêm`** trên món muốn gọi và dùng **`-` / `+`** để tăng giảm số lượng.
+2. Mở **Giỏ hàng** (thanh nổi dưới đáy màn hình trên điện thoại, hoặc cột bên phải trên máy tính):
+   - Nhấn biểu tượng **ghi chú cạnh từng món** để dặn bếp / pha chế khẩu vị riêng: hệ thống tự động lọc đúng ghi chú theo **Đồ ăn** (*Ít cay*, *Không hành*, *Chín kỹ*...) hoặc **Đồ uống** (*Ít đá*, *Không đá*, *Ít đường*...) và cho phép **chạm chọn gộp nhiều khẩu vị cùng lúc** hoặc tự nhập thêm.
+   - **Chọn nhanh Mã giảm giá / Ưu đãi**: Chạm trực tiếp vào thẻ gợi ý mã ưu đãi sẵn có của quán (ví dụ: **`Mã 3 (-5.000 đ)`**) hoặc bấm **`Chọn mã giảm giá`** để mở danh sách toàn bộ ưu đãi / tự nhập mã. Số tiền giảm sẽ được trừ trực tiếp vào **Tổng cộng** ngay tức thì.
+   - Có thể nhập thêm *Tên khách hàng*, *Số điện thoại* (tùy chọn) và *Ghi chú chung cho bếp / thu ngân*.
 
-### Bước 4: Gửi đơn & Theo dõi đơn ngắn gọn
-- Nhấn **Gửi yêu cầu gọi món**. Hệ thống sẽ cấp một **Mã đơn ngắn gọn 4 chữ số** (ví dụ: `KH-1336` hoặc `KH-DB-2045`).
-- Ngay đầu màn hình thực đơn sẽ hiển thị thẻ tóm tắt gọn gàng gồm **3 thông tin thiết yếu**:
-  1. **Mã đơn** (ví dụ: `KH-1336`)
-  2. **Các món đã đặt** (ví dụ: `Phở bò x2`, `Trà đào x1`)
-  3. **Tổng đơn** (đã tính thuế nếu có)
-- Nếu lỡ đóng khung tóm tắt trên màn hình của mình, khách chỉ cần nhấn biểu tượng **Đơn của bạn** (hóa đơn góc trên) để mở lại nhanh mã đơn vừa đặt trên chính máy đó.
-- **Bảo mật riêng tư giữa các thực khách**: Mỗi thiết bị / mỗi cửa sổ trình duyệt của khách được gắn một khóa phiên riêng biệt. Nhờ đó, **mã đơn của khách nào chỉ hiển thị trên đúng máy của khách đó** — khách ngồi bàn khác hoặc mở trên máy/cửa sổ khác sẽ hoàn toàn không thấy và cũng không thể tra cứu mã đơn của người khác.
+### Bước 4: Gửi yêu cầu & Nhận mã đơn riêng tư
+- Kiểm tra *Tạm tính*, *Thuế VAT (nếu có)*, *Tổng cộng* rồi bấm **`Gửi yêu cầu gọi món`**.
+- Hệ thống tạo ngay **Mã đơn ngắn gọn 4 chữ số** (ví dụ: `KH-1336`) và hiển thị khung tóm tắt ở đầu trang gồm:
+  - **Mã đơn** (`KH-xxxx`)
+  - **Danh sách món & số lượng** (ví dụ: `Táo đỏ x2`)
+  - **Tổng đơn**
+- Nếu khách đóng khung tóm tắt, chỉ cần bấm biểu tượng **Hóa đơn (Đơn của bạn)** ở góc trên bên phải để xem lại.
+- 🛡️ **Bảo mật mã đơn giữa các khách hàng**: Mỗi thiết bị / mỗi tab trình duyệt được cấp một khóa phiên độc lập (`client_token`). **Mã đơn của khách nào chỉ hiển thị trên đúng thiết bị/tab của khách đó** — người khác mở trang thực đơn trên điện thoại khác hoặc mở tab trình duyệt mới sẽ không thể nhìn thấy hay tra cứu được đơn hàng này.
 
 ---
 
 ## 3. Hướng dẫn dành cho Thu ngân & Phục vụ (Bán hàng POS)
 
-Sau khi đăng nhập tài khoản nhân viên, chọn **Bán POS** ở thanh điều hướng dưới cùng (trên điện thoại) hoặc menu trái (trên máy tính).
+Sau khi đăng nhập, nhân viên sử dụng thanh điều hướng để làm việc:
+- **Trên Điện thoại**: Thanh 5 mục dưới đáy gồm **`Tổng quan`** *(với Quản lý/Admin)*, **`Bán POS`**, **`Mặt hàng`**, **`Bàn ăn`** và **`Menu`** (thanh đáy tự động ẩn khi bàn phím bật lên để không che nút bấm). Góc trên bên phải có biểu tượng **Cửa hàng** (mở xem nhanh trang Khách hàng) và nút **Đăng xuất**.
+- **Trên Máy tính / Tablet ngang**: Thanh menu dọc cố định bên trái hiển thị đầy đủ tất cả phân hệ.
 
-### 3.1. Giao diện tối ưu theo thiết bị
-- **Trên Điện thoại**: Màn hình chia thành **3 tab chuyển nhanh** ở phía trên để thao tác thoải mái bằng một tay:
-  1. **Bàn**: Xem sơ đồ bàn theo khu vực, lọc trạng thái bàn (*Tất cả / Bàn trống / Đang có khách...*). Bàn có khách tự đặt mới sẽ nổi nhãn cam **`Đơn khách mới!`**.
-  2. **Chọn món**: Tìm món, lọc nhóm món và bấm **`+` / `-`** ngay trên thẻ món. Thanh tóm tắt hóa đơn luôn nổi ở đáy màn hình.
-  3. **Đơn**: Tra cứu lịch sử các hóa đơn vừa bán trong ca.
-- **Trên Máy tính / Tablet ngang**: Cả 3 khu vực (*Sơ đồ bàn – Lưới chọn món – Hóa đơn thanh toán*) hiển thị song song trên cùng một màn hình.
+### 3.1. Bố cục màn hình Bán POS (`/layout`)
+- **Trên Điện thoại**: Chia thành **3 tab gọn gàng** dễ bấm bằng một tay:
+  1. **`Bàn`**: Sơ đồ bàn theo khu vực, bộ lọc trạng thái bàn. Khi có khách vừa gửi đơn từ bàn, bàn đó sẽ nổi bật cảnh báo **`Đơn khách mới!`**.
+  2. **`Chọn món`**: Tìm món, lọc nhóm món và bấm chọn nhanh; thanh **`Xem hóa đơn`** nổi ở cuối màn hình kèm tổng tiền tạm tính.
+  3. **`Đơn`**: Xem danh sách các đơn hàng trong ca.
+- **Trên Máy tính**: Hiển thị đồng thời 3 cột (*Sơ đồ bàn – Thực đơn chọn món – Hóa đơn thanh toán*) và tự động đồng bộ tức thì qua WebSocket.
 
-### 3.2. Gọi thêm món cho bàn đang có khách
-Khi khách đang ngồi tại bàn muốn gọi thêm món:
-1. Chạm vào bàn đó trên tab **Bàn** (bàn đang có trạng thái *Đang có khách*).
-2. Chuyển sang **Chọn món**, chọn các món khách gọi thêm.
-3. Mở **Xem hóa đơn** (trên điện thoại) hoặc nhìn cột phải (trên máy tính):
-   - Phần **Đơn đang phục vụ tại bàn** liệt kê các món khách đã gọi trước đó.
-   - Phần **Món gọi thêm (chưa lưu)** liệt kê các món vừa chọn thêm.
-4. Nhấn nút **Lưu đơn**: Hệ thống lưu bổ sung món mới vào bàn đó mà không báo trùng bàn.
+### 3.2. Nhận đơn khách tại bàn & Gọi thêm món (Không bị lỗi trùng bàn)
+Khi bàn đang có khách ngồi muốn gọi thêm món mới:
+1. Chạm chọn bàn đó ở khu vực **Sơ đồ bàn** (trạng thái *Đang có khách*).
+2. Chọn thêm các món khách vừa gọi bổ sung từ thực đơn.
+3. Mở **Hóa đơn** của bàn:
+   - Khung **`ĐƠN ĐANG PHỤC VỤ TẠI BÀN`**: Hiển thị rõ mã đơn (ví dụ `KH-1336`) và các món đã lưu trước đó.
+   - Khung **`MÓN GỌI THÊM (CHƯA LƯU)`**: Hiển thị các món vừa chọn thêm và ô ghi chú cho lượt gọi mới.
+4. Nhấn **`Lưu đơn`**: Hệ thống tự động cộng dồn món gọi thêm vào bàn đang phục vụ.
 
-### 3.3. Thanh toán hóa đơn & Giải phóng bàn
-1. Chọn bàn cần tính tiền → mở **Xem hóa đơn**.
-2. Kiểm tra lại danh sách món và **Tổng thanh toán**.
-3. Nhấn nút **Thanh toán** → chọn hình thức thanh toán (*Tiền mặt, Chuyển khoản QR, Thẻ...*) → xác nhận hoàn tất.
-4. Sau khi thanh toán xong, tất cả đơn đang mở của bàn đó chuyển sang **Hoàn tất** và bàn tự động trở về trạng thái **Bàn trống** để đón lượt khách tiếp theo.
+### 3.3. Áp dụng Mã giảm giá, Thanh toán & Tự động mở trống bàn
+1. Chọn bàn cần tính tiền → mở **Hóa đơn**:
+   - Nếu muốn áp mã giảm giá tại quầy (cho khách chưa chọn mã lúc đặt), chạm vào mục **`Chọn mã giảm giá`** hoặc thẻ mã gợi ý ngay phía trên dòng **`TỔNG THANH TOÁN`** để trừ tiền tự động.
+2. Nhấn **`Thanh toán`** → chọn hình thức thanh toán (*Tiền mặt*, *Chuyển khoản*, *Thẻ*...) và nhấn **`Xác nhận thu tiền`**.
+3. Ngay khi thanh toán thành công:
+   - Hóa đơn chuyển sang trạng thái **Hoàn tất**.
+   - Bàn tự động chuyển về trạng thái **Bàn trống** trên cả máy thu ngân lẫn trang gọi món của khách hàng.
 
-### 3.4. Sắp xếp nút bán nhanh
-- Nhấn biểu tượng **Bố trí nút bán** (góc trên bên phải màn hình Bán POS) để ghim các món bán chạy lên đầu trang hoặc phân màu nút giúp thu ngân bấm nhanh hơn trong giờ cao điểm.
+### 3.4. Tùy chỉnh bố trí nút bán nhanh
+- Nhấn biểu tượng **Bố trí nút bán** trên thanh công cụ màn hình **Bán POS** để ghim món bán chạy lên đầu hoặc gán màu sắc nhận diện nhanh cho thu ngân.
 
 ---
 
 ## 4. Hướng dẫn dành cho Quản lý & Chủ quán
 
-Trên điện thoại, nhấn mục **Menu** (biểu tượng `☰` góc dưới bên phải) để mở đầy đủ các danh mục quản trị.
+Trên điện thoại, chạm tab **`Menu`** (`☰`) ở góc dưới bên phải (hoặc nút `☰` góc trên bên trái) để mở toàn bộ danh mục quản trị.
 
-### 4.1. Thứ tự thiết lập dữ liệu lần đầu (Khuyến nghị cho quán mới)
+### 4.1. Thứ tự thiết lập dữ liệu chuẩn cho quán mới
+Để các ô chọn danh sách liên kết luôn có sẵn dữ liệu, bạn hãy thiết lập theo thứ tự **4 bước** sau:
 
-Để khi tạo bàn hoặc tạo món ăn luôn có sẵn khu vực và nhóm món trong danh sách chọn, bạn hãy tạo theo **4 bước tuần tự** sau:
-
+```text
+Bước 1: Khu vực (/areas)          ──►  Quản lý bàn (/tables)
+Bước 2: Loại thuế (/tax-rates)    ──►  Nhóm hàng (/categories)
+Bước 3: Mặt hàng (/products)      ──►  Nhập Tên món, Hình ảnh, Nhóm món, Giá bán, Giá vốn, Tồn kho
+Bước 4: Tiện ích bán hàng         ──►  Ghi chú món ăn, Gia vị, Giờ vàng, Mã giảm giá, Hình thức thanh toán
 ```
-Bước 1: Khu vực  ──►  Quản lý bàn
-Bước 2: Loại thuế (nếu có)  ──►  Nhóm hàng
-Bước 3: Mặt hàng (Tên món, Hình ảnh, Nhóm món, Giá bán, Tồn kho, Mô tả)
-Bước 4: Ghi chú món ăn / Gia vị / Giờ vàng / Mã giảm giá / Hình thức thanh toán
-```
 
-#### Chi tiết cách thêm Hình ảnh & Quản lý Tồn kho cho Mặt hàng (`Menu → Mặt hàng`)
-1. Nhấn **Thêm mới** (hoặc nút **Chỉnh sửa** hình cây bút trên món đã có).
-2. Tại mục **Hình ảnh món ăn (hiển thị cho khách hàng)**, bạn có **3 cách cực nhanh**:
-   - **Chọn ảnh mẫu**: Chạm chọn ngay từ bộ sưu tập ảnh món ăn/đồ uống đẹp có sẵn.
-   - **Dán link ảnh**: Sao chép địa chỉ hình ảnh từ bất kỳ trang web/fanpage nào của quán rồi bấm **Dán link ảnh** — ảnh xem trước sẽ hiện ngay lập tức.
-   - **Nhập đường dẫn trực tiếp** vào ô bên dưới.
-3. Nhập **Giá bán**, **Giá vốn** và **Tồn kho**:
-   - Nếu nhập `Tồn kho = 0`, thực đơn của khách sẽ tự động gắn nhãn **Hết hàng** và khóa không cho đặt món đó.
-   - Khi nhập thêm hàng mới, chỉ cần sửa lại số **Tồn kho > 0** rồi bấm **Lưu thay đổi**, khách sẽ đặt lại được ngay.
+### 4.2. Thêm Hình ảnh món ăn & Kiểm soát Tồn kho (`Mặt hàng`)
+1. Vào **`Mặt hàng`** → nhấn **`Thêm mới`** (hoặc biểu tượng **Chỉnh sửa** trên món hiện có).
+2. Tại phần **Hình ảnh món ăn (hiển thị cho khách hàng)**, bạn có thể:
+   - Nhấn **`Chọn ảnh từ máy`** (hoặc chạm trực tiếp vào khung ảnh trống) để chọn hình ảnh có sẵn trong máy tính hoặc thư viện ảnh điện thoại — hệ thống tự động nén tối ưu và tải lên máy chủ để hiển thị cho khách hàng trên mọi thiết bị.
+   - Nhấn **`Chọn ảnh mẫu`** để chọn nhanh từ thư viện ảnh ẩm thực sắc nét có sẵn.
+   - Sao chép địa chỉ ảnh món ăn của quán rồi nhấn **`Dán link ảnh`** (hoặc nhập trực tiếp vào ô *Đường dẫn hình ảnh (URL)*) — khung xem trước sẽ hiển thị ảnh ngay lập tức.
+   - Nhấn **`Xóa ảnh`** nếu muốn gỡ hoặc đổi ảnh khác.
+3. Nhập **`Giá bán`**, **`Giá vốn`** và **`Tồn kho`**:
+   - Khi `Tồn kho > 0`: Món ăn tự động mở bán trên trang Khách hàng và xuất hiện ở mục *Món đang phục vụ* ngoài Cổng chào.
+   - Khi `Tồn kho = 0`: Món ăn tự động khóa nút đặt và hiện nhãn `Hết hàng` phía khách để tránh nhận đơn quá số lượng thực tế.
 
-### 4.2. Tạo chương trình Khuyến mãi (`Giờ vàng` & `Mã giảm giá`)
+### 4.3. Thiết lập Ghi chú món ăn & Khuyến mãi (`Ghi chú món ăn`, `Giờ vàng`, `Mã giảm giá`)
+- **Ghi chú món ăn (`Menu → Ghi chú món ăn`)**:
+  - Hỗ trợ **10 thẻ gợi ý mẫu nhanh F&B** (*Ít đá*, *Không đá*, *Ít đường (50%)*, *Không đường*, *Ít cay*, *Không hành*, *Để riêng nước sốt*, *Chín kỹ*, *Mang lên trước*, *Đóng gói mang về*) — chạm 1 lần tự điền nội dung và tự chọn phạm vi tương ứng.
+  - Cấu hình **Áp dụng cho** (*Tất cả món ăn & đồ uống*, *Chỉ Đồ ăn*, *Chỉ Đồ uống*, *Chỉ Món khác*), **Nhóm hàng riêng** (tùy chọn — nếu gán vào nhóm cha như *Trái cây* sẽ tự động áp dụng cho cả các nhóm con) và **Trạng thái** (*Đang sử dụng* / *Tạm ẩn*).
+  - Đồng bộ chọn gộp nhiều khẩu vị cùng lúc trên cả **Giỏ hàng Khách hàng** lẫn **Hóa đơn Bán POS**.
 - **Giờ vàng (`Menu → Giờ vàng`)**:
-  - Đặt tên chương trình (ví dụ: *Ưu đãi buổi chiều*).
-  - Nhấn biểu tượng **Đồng hồ** ở ô *Giờ bắt đầu* và *Giờ kết thúc* để chọn giờ nhanh.
-  - Chạm trực tiếp vào các nút **`T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `CN`** (hoặc bấm *Chọn cả tuần*) để chọn ngày áp dụng, không cần nhớ quy ước số.
-  - Nhập **Mức giảm (%)** rồi bấm **Lưu thay đổi**.
+  - Nhập *Tên chương trình*.
+  - Bấm biểu tượng **Đồng hồ** ở ô *Giờ bắt đầu* và *Giờ kết thúc* để chọn giờ trực quan (ví dụ `15:00` đến `17:00`).
+  - Chạm chọn các thứ áp dụng bằng nút **`T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `CN`** và nhập *Mức giảm (%)*.
+  - **Cơ chế hoạt động tự động**: Khi đồng hồ thực tế nằm đúng trong thứ và khung giờ cài đặt, hệ thống tự động hiện **băng rôn Giờ vàng đang diễn ra**, gắn nhãn **`-X% Giờ vàng`**, gạch ngang giá gốc và giảm trực tiếp giá món trên cả trang Khách hàng lẫn màn hình Bán POS (ngoài khung giờ trong ngày sẽ hiện thông báo nhắc lịch Giờ vàng sắp diễn ra / đã kết thúc).
 - **Mã giảm giá (`Menu → Mã giảm giá`)**:
-  - Nhập **Mã ưu đãi** (hệ thống tự viết hoa không dấu cách, ví dụ `KHAITRUONG20`).
-  - Chọn **Kiểu giảm giá** (*Giảm theo phần trăm (%)* hoặc *Giảm số tiền cố định (đ)*), mức giảm, đơn tối thiểu và nhấn biểu tượng **Lịch** để chọn *Ngày hết hạn*.
+  - Tạo *Mã ưu đãi* (tự động chuẩn hóa chữ in hoa), chọn *Kiểu giảm giá* (*Theo %* hoặc *Tiền mặt (đ)*), nhập *Mức giảm*, *Đơn tối thiểu* và chọn *Ngày hết hạn* qua biểu tượng **Lịch**.
 
-### 4.3. Xem Tổng quan kinh doanh & Báo cáo doanh thu
-- **Tổng quan (`Dashboard`)**: Xem nhanh 4 chỉ số quan trọng (**Doanh thu thuần**, **Đơn hoàn tất**, **Bàn đang dùng**, **Sản phẩm đang bán**), biểu đồ doanh thu theo ngày, **Top món bán chạy** và **Hoạt động gần đây**.
-  - Nhấn nút **Kỳ xem** để đổi nhanh giữa *Hôm nay*, *7 ngày qua*, *30 ngày qua*, *Tháng này* hoặc *Tùy chỉnh ngày*.
-- **Báo cáo chi tiết (`Menu → Hệ thống`)**:
-  - **Đơn bán** & **Lịch sử thanh toán**: Tra cứu từng giao dịch.
-  - **Tổng kết theo khoảng** & **Tổng kết tháng**: Đối soát doanh thu cuối ngày / cuối tháng.
+### 4.4. Theo dõi Tổng quan kinh doanh & Báo cáo
+- **Tổng quan (`Tổng quan` / `/dashboard`)**:
+  - Theo dõi tức thì 4 thẻ chỉ số: **Doanh thu thuần**, **Đơn hoàn tất**, **Bàn đang dùng**, **Sản phẩm đang bán**.
+  - Xem biểu đồ doanh thu theo ngày, bảng xếp hạng **Top món bán chạy** và **Hoạt động gần đây**.
+  - Chọn nhanh kỳ báo cáo (*Hôm nay*, *7 ngày qua*, *30 ngày qua*, *Tháng này* hoặc *Tùy chỉnh từ ngày – đến ngày*).
+- **Hệ thống báo cáo đối soát**:
+  - **Nghiệp vụ POS → `Đơn bán`** & **`Lịch sử thanh toán`**: Tra cứu chi tiết từng hóa đơn và phương thức thu tiền.
+  - **Hệ thống → `Tổng kết theo khoảng`** & **`Tổng kết tháng`**: Tổng hợp số đơn và doanh thu theo từng ngày / từng tháng.
 
-### 4.4. Quản lý Nhân viên & Phân quyền
-- **Nhân viên (`Menu → Nhân viên`)**:
-  - Nhấn **Thêm mới** để cấp tài khoản đăng nhập cho nhân viên mới với 3 vai trò rõ ràng:
-    - **Thu ngân / Bán hàng POS**: Phục vụ bán hàng, xem bàn và thanh toán.
-    - **Quản lý cửa hàng**: Quản lý thực đơn, bàn, khuyến mãi và xem báo cáo.
-    - **Quản trị viên toàn quyền**: Toàn quyền hệ thống, phân quyền và sao lưu dữ liệu.
-  - Khi nhân viên nghỉ ca hoặc nghỉ việc, bạn có thể nhấn nút **Khóa / Mở khóa** tài khoản ngay trên thẻ nhân viên mà không làm mất lịch sử hóa đơn cũ.
-- **Phân quyền vai trò (`Menu → Phân quyền`)**: Bật/tắt chi tiết từng quyền thao tác cho từng nhóm vai trò.
-
-### 4.5. Cấu hình cửa hàng & Sao lưu dữ liệu
-- **Cấu hình cửa hàng (`Menu → Cấu hình cửa hàng`)**: Cập nhật tên quán, địa chỉ, số hotline, mã số thuế và lời cảm ơn cuối hóa đơn (tự động đồng bộ sang trang gọi món của khách).
-- **Sao lưu / Khôi phục (`Menu → Sao lưu / khôi phục`)**: Tạo bản sao lưu cơ sở dữ liệu định kỳ chỉ với 1 lần chạm và khôi phục lại khi cần thiết.
+### 4.5. Quản lý Nhân sự, Cấu hình quán & Sao lưu
+- **Nhân viên (`Menu → Nhân viên`)**: Tạo tài khoản nhân viên mới theo 3 vai trò (**Quản trị viên**, **Quản lý cửa hàng**, **Thu ngân / POS**); hỗ trợ **Khóa / Mở khóa** tài khoản nhân viên nghỉ việc mà vẫn bảo toàn lịch sử hóa đơn.
+- **Phân quyền (`Menu → Phân quyền (vai trò)`)**: Bật/tắt chi tiết từng quyền xem/thêm/sửa/xóa theo vai trò.
+- **Cấu hình cửa hàng (`Menu → Cấu hình cửa hàng`)**: Thay đổi tên nhà hàng, địa chỉ, số hotline, trạng thái mở cửa và câu ghi chú chân trang hóa đơn (đồng bộ trực tiếp ra Cổng chào và trang Khách hàng).
+- **Lý do xóa/trả (`Menu → Lý do xóa/trả`)**: Khi bạn xóa bất kỳ bản ghi nào (Mặt hàng, Nhóm hàng, Bàn ăn, Khu vực, Loại thuế, Gia vị, Ghi chú món ăn, Giờ vàng, Khách hàng, Mã giảm giá, Hình thức thanh toán, Thiết bị) và nhập lý do, bản ghi sẽ tự động chuyển vào đây kèm lý do xóa. Tại đây bạn có thể bấm **`Hoàn lại`** để khôi phục ngay về danh mục cũ, hoặc bấm **`Xóa luôn`** (hệ thống tự động kiểm tra và liệt kê bản ghi đang liên kết với dữ liệu nào trước khi bạn chọn **`Xóa`** hoặc **`Hủy`**).
+- **Sao lưu / khôi phục (`Menu → Sao lưu / khôi phục`)**: Tạo bản sao lưu cơ sở dữ liệu `.sql` an toàn và khôi phục nhanh khi cần.
 
 ---
 
-## 5. Hướng dẫn khởi chạy hệ thống (Kỹ thuật)
+## 5. Hướng dẫn cài đặt & khởi chạy hệ thống
 
-### 5.1. Yêu cầu môi trường
-- **Docker Desktop** (để chạy cơ sở dữ liệu MySQL 8.4, Backend API và Web Server).
-- **Flutter SDK 3.x** *(chỉ cần nếu bạn muốn chạy trực tiếp trên máy ảo iOS/Android hoặc chỉnh sửa giao diện)*.
+> 📂 **Lưu ý cấu trúc thư mục:** Toàn bộ mã nguồn Backend, Frontend và Docker nằm trong thư mục **`myapp/`** (`myapp/backend` và `myapp/frontend`).
 
-### 5.2. Chạy trọn bộ bằng Docker (Nhanh nhất)
-Mở Terminal tại thư mục `myapp` và chạy:
+### 5.1. Khởi chạy trọn bộ Web + Backend + MySQL bằng Docker (Khuyến nghị)
+Đảm bảo **Docker Desktop** đang mở, sau đó chạy lệnh sau tại thư mục `myapp`:
 
 ```bash
 cd myapp
 docker compose up -d
 ```
 
-Sau khi 3 dịch vụ (`restaurant_mysql`, `restaurant_backend`, `restaurant_frontend`) chuyển sang trạng thái `Running`:
-- **Ứng dụng Web (Khách hàng & Quản lý)**: Mở trình duyệt tại `http://localhost:8083`
-- **Cổng API Backend**: `http://127.0.0.1:8082`
-- **Tài khoản Quản trị viên mặc định**: Sử dụng thông tin `ADMIN_EMAIL` và `ADMIN_PASSWORD` được cấu hình trong tệp `myapp/.env`.
+Hệ thống sẽ khởi tạo 3 container (`restaurant_mysql` ở cổng `3308`, `restaurant_backend` ở cổng `8082`, `restaurant_frontend` ở cổng `8083`):
+- 🌐 **Truy cập ứng dụng trên Trình duyệt Web**: [http://localhost:8083](http://localhost:8083)
+- 🔌 **Địa chỉ API Backend**: `http://127.0.0.1:8082`
+- 🔑 **Tài khoản Quản trị viên khởi tạo**: Theo cấu hình `ADMIN_EMAIL` và `ADMIN_PASSWORD` trong tệp `myapp/.env`.
 
-### 5.3. Chạy ứng dụng trên Máy ảo Điện thoại (iOS Simulator / Android Emulator)
-Khi Backend Docker đang chạy ở cổng `8082`, mở Terminal tại `myapp/frontend`:
+> 💡 **Mẹo tải giao diện mới nhất trên trình duyệt Web:** Hệ thống đã tích hợp cơ chế tự động xóa bộ nhớ đệm Service Worker cũ. Khi vừa cập nhật bản mới, bạn chỉ cần nhấn **`Cmd + Shift + R`** (trên macOS) hoặc **`Ctrl + F5`** (trên Windows) để trình duyệt nhận ngay giao diện mới nhất giống hệt trên App.
+
+### 5.2. Chạy ứng dụng gốc trên Máy ảo Điện thoại (iOS Simulator / Android Emulator)
+Khi Backend Docker đang chạy tại cổng `8082`, mở Terminal và chuyển vào đúng thư mục `myapp/frontend`:
 
 ```bash
 cd myapp/frontend
 flutter pub get
-flutter run --dart-define=API_URL=http://127.0.0.1:8082
+flutter run --dart-define=API_BASE=http://127.0.0.1:8082
 ```
 
-> **Mẹo cho Android Emulator:** Nếu chạy trên máy ảo Android, thay `127.0.0.1` bằng `10.0.2.2` (`--dart-define=API_URL=http://10.0.2.2:8082`).
->
-> **Cập nhật giao diện tức thì:** Trong cửa sổ Terminal đang chạy `flutter run`, nhấn phím **`R`** (chữ R hoa – Hot Restart) để áp dụng ngay lập tức mọi thay đổi giao diện mà không cần tắt mở lại ứng dụng.
+- **Đối với Android Emulator**: Đổi `127.0.0.1` thành `10.0.2.2` *(hỗ trợ cả `API_BASE` và `API_URL`)*:
+  ```bash
+  flutter run --dart-define=API_BASE=http://10.0.2.2:8082
+  ```
+- **Phím tắt tiện lợi khi đang chạy `flutter run`**:
+  - Nhấn **`r`** (*chữ thường*): Vẽ lại nhanh thay đổi giao diện (*Hot Reload*).
+  - Nhấn **`Shift + R`** (*chữ `R` hoa*): Khởi động lại trạng thái ứng dụng và tải mới toàn bộ dữ liệu từ đầu (*Hot Restart*).
+  - Nếu chạy trên máy ảo iOS 120Hz (như iPhone 17 Simulator) và muốn ẩn dòng log đồng bộ khung hình nội bộ của máy ảo trên Terminal, bạn có thể chạy:
+    ```bash
+    flutter run --dart-define=API_BASE=http://127.0.0.1:8082 2>&1 | grep -v "platform_configuration.cc"
+    ```
+
+### 5.3. Chạy kiểm thử tự động (Automated Tests)
+Bộ kiểm thử tự động kiểm tra toàn bộ nghiệp vụ và chống tràn giao diện trên 6 kích thước màn hình (`360px`, `375px`, `390px`, `430px`, `Tablet 820px`, `Desktop 1280px`):
+
+```bash
+cd myapp/frontend
+flutter test test/widget_test.dart test/responsive_audit_test.dart
+```
 
 ---
 
-## 6. Câu hỏi & Xử lý sự cố thường gặp
+## 6. Câu hỏi & Xử lý tình huống thường gặp
 
-1. **Ứng dụng báo "Không kết nối được tới máy chủ" hoặc tải lâu không phản hồi?**
-   - Mở **Docker Desktop** kiểm tra xem các container `restaurant_mysql` và `restaurant_backend` có đang bị tạm dừng (**Paused**) hoặc tắt hay không. Nếu bị Paused, nhấn nút **Unpause / Resume** (hoặc chạy `docker compose up -d` trong thư mục `myapp`).
-2. **Vì sao khách hàng không bấm chọn được một bàn hoặc một món ăn?**
-   - **Với bàn**: Bàn đó đang ở trạng thái **Đang có khách**, **Đã đặt trước** hoặc **Tạm ngưng**. Thu ngân chỉ cần thanh toán xong hóa đơn của bàn đó (hoặc đổi trạng thái bàn về *Bàn trống* trong mục *Quản lý bàn*) là khách mới có thể chọn lại.
-   - **Với món ăn**: Món đó đang có **Tồn kho = 0**. Vào **Menu → Mặt hàng**, chỉnh lại số lượng **Tồn kho > 0** để mở bán lại.
-3. **Khi xóa một Nhóm hàng hoặc Mặt hàng, vì sao hệ thống yêu cầu nhập lý do hoặc báo đang có dữ liệu liên quan?**
-   - Hệ thống yêu cầu chọn nhanh lý do xóa để lưu nhật ký kiểm soát thất thoát cho chủ quán. Đối với món đã từng phát sinh trong hóa đơn cũ, bạn nên chỉnh **Tồn kho = 0** để ngưng bán thay vì xóa nhằm giữ nguyên lịch sử báo cáo doanh thu.
+1. **Ứng dụng báo không kết nối được máy chủ hoặc xoay tải lâu?**
+   - Mở **Docker Desktop** kiểm tra xem 3 container `restaurant_mysql`, `restaurant_backend`, `restaurant_frontend` có đang ở trạng thái **Running** hay bị **Paused** không. Nếu bị tắt/tạm dừng, chạy lại `cd myapp && docker compose up -d`.
+2. **Vì sao ngoài Cổng chào không thấy danh sách món ăn gợi ý?**
+   - Cổng chào chỉ hiển thị **món ăn thật của quán đang còn tồn kho (`Tồn kho > 0`)**. Bạn hãy đăng nhập quyền Quản lý/Admin → vào **`Mặt hàng`** → thêm món hoặc cập nhật **`Tồn kho > 0`** → bấm **`Lưu thay đổi`**, món ăn sẽ xuất hiện ngay.
+3. **Vì sao khách mở sang tab trình duyệt mới hoặc điện thoại khác thì không thấy mã đơn vừa đặt?**
+   - Đây là **tính năng bảo mật riêng tư có chủ đích**: mã đơn `KH-xxxx` chỉ gắn với đúng thiết bị / tab trình duyệt đã tạo đơn để khách bàn sau hoặc người dùng máy khác không thấy đơn hàng của khách trước. Thu ngân vẫn nhìn thấy toàn bộ đơn của mọi bàn bình thường trong màn hình **Bán POS**.
+4. **Vì sao khách không bấm chọn được một bàn trong danh sách?**
+   - Bàn đó đang có khách ngồi (*Đang có khách*) hoặc *Đã đặt trước*. Khi khách cũ ra về, thu ngân chỉ cần bấm **`Thanh toán`** cho bàn đó trong màn hình **Bán POS** (hoặc chuyển trạng thái bàn về *Bàn trống* trong **Quản lý bàn**) là bàn sẽ mở lại cho lượt khách mới.
+5. **Làm sao ngừng bán tạm thời một món đã từng có trong hóa đơn cũ?**
+   - Với món đã phát sinh lịch sử doanh thu, thay vì xóa bản ghi (để tránh ảnh hưởng số liệu báo cáo cũ), bạn chỉ cần vào **`Mặt hàng`** → chỉnh **`Tồn kho = 0`** → **`Lưu thay đổi`**. Món đó sẽ lập tức ngừng nhận đơn mới từ khách hàng.

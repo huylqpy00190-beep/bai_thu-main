@@ -1,12 +1,20 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api.dart';
 import '../core/app_theme.dart';
+import '../core/auth_store.dart';
+import '../core/category_tree.dart';
 import '../core/format.dart';
+import '../core/local_image_picker.dart';
 import '../core/menu.dart';
+import '../core/realtime_sync.dart';
 import '../widgets/common/app_ui.dart';
+import '../widgets/date_range_bar.dart';
 import '../widgets/form_dialog.dart';
 import '../widgets/lookup_dropdown.dart';
+import 'void_reasons_page.dart';
 
 class CrudPage extends StatefulWidget {
   final MenuItem m;
@@ -23,12 +31,32 @@ class _CrudPageState extends State<CrudPage> {
   List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
   Map<String, Map<int, String>> _lookupLabels = <String, Map<int, String>>{};
   bool loading = true;
+  bool _canWriteCurrent = true;
   String? error;
   int _currentPage = 0;
   String _tableStatusFilter = 'ALL';
+  late DateTimeRange _reportRange;
+  int _reportYear = DateTime.now().year;
   final TextEditingController search = TextEditingController();
+  StreamSubscription<Map<String, dynamic>>? _syncSub;
 
-  bool get readOnly => widget.m.cols.every((c) => !c.editable);
+  /// Luôn lấy cấu hình cột mới nhất từ `menu` theo đường dẫn (đảm bảo Hot Reload trên máy ảo cập nhật cột ngay lập tức)
+  MenuItem get _m {
+    for (final MenuGroup g in menu) {
+      for (final MenuItem item in g.items) {
+        if (item.path == widget.m.path) return item;
+      }
+    }
+    return widget.m;
+  }
+
+  bool get _isDateRangeReport =>
+      _m.path == '/range' || _m.path == '/orders' || _m.path == '/payments';
+
+  bool get _isMonthlyReport => _m.path == '/monthly';
+
+  bool get readOnly =>
+      _m.cols.every((c) => !c.editable) || !_canWriteCurrent;
 
   static const Map<String, Set<String>> _required = <String, Set<String>>{
     '/products': <String>{'product_name', 'category_id', 'price'},
@@ -86,6 +114,7 @@ class _CrudPageState extends State<CrudPage> {
 
   static const Map<String, Set<String>> _enumValues = <String, Set<String>>{
     'food_type': <String>{'FOOD', 'DRINK', 'OTHER'},
+    'apply_to': <String>{'ALL', 'FOOD', 'DRINK', 'OTHER'},
     'discount_type': <String>{'PERCENT', 'AMOUNT'},
     'status': <String>{'AVAILABLE', 'OCCUPIED', 'RESERVED', 'DISABLED'},
   };
@@ -95,6 +124,40 @@ class _CrudPageState extends State<CrudPage> {
         MapEntry<String, String>('FOOD', 'Đồ ăn'),
         MapEntry<String, String>('DRINK', 'Đồ uống'),
         MapEntry<String, String>('OTHER', 'Khác'),
+      ];
+
+  static const List<MapEntry<String, String>> _applyToOptions =
+      <MapEntry<String, String>>[
+        MapEntry<String, String>('ALL', 'Tất cả món ăn & đồ uống'),
+        MapEntry<String, String>('FOOD', 'Chỉ Đồ ăn'),
+        MapEntry<String, String>('DRINK', 'Chỉ Đồ uống'),
+        MapEntry<String, String>('OTHER', 'Chỉ Món khác'),
+      ];
+
+  static const List<MapEntry<String, String>> _activeStatusOptions =
+      <MapEntry<String, String>>[
+        MapEntry<String, String>('1', 'Đang sử dụng'),
+        MapEntry<String, String>('0', 'Tạm ẩn'),
+      ];
+
+  static const List<MapEntry<String, String>> _availableStatusOptions =
+      <MapEntry<String, String>>[
+        MapEntry<String, String>('1', 'Đang mở bán'),
+        MapEntry<String, String>('0', 'Tạm ngưng bán'),
+      ];
+
+  static const List<({String text, String applyTo})> _itemNoteQuickPresets =
+      <({String text, String applyTo})>[
+        (text: 'Ít đá', applyTo: 'DRINK'),
+        (text: 'Không đá', applyTo: 'DRINK'),
+        (text: 'Ít đường (50%)', applyTo: 'DRINK'),
+        (text: 'Không đường', applyTo: 'DRINK'),
+        (text: 'Ít cay', applyTo: 'FOOD'),
+        (text: 'Không hành', applyTo: 'FOOD'),
+        (text: 'Để riêng nước sốt', applyTo: 'FOOD'),
+        (text: 'Chín kỹ', applyTo: 'FOOD'),
+        (text: 'Mang lên trước', applyTo: 'ALL'),
+        (text: 'Đóng gói mang về', applyTo: 'ALL'),
       ];
 
   static const List<MapEntry<String, String>> _discountTypeOptions =
@@ -111,24 +174,67 @@ class _CrudPageState extends State<CrudPage> {
         MapEntry<String, String>('DISABLED', 'Tạm ngưng'),
       ];
 
+  String _isoDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  String _buildFetchEndpoint() {
+    if (_isDateRangeReport) {
+      final from = _isoDate(_reportRange.start);
+      final to = _isoDate(_reportRange.end);
+      return '${_m.api}?from=$from&to=$to';
+    }
+    if (_isMonthlyReport) {
+      return '${_m.api}?year=$_reportYear';
+    }
+    return _m.api;
+  }
+
+  Future<void> _syncWritePermission() async {
+    final prefs = await SharedPreferences.getInstance();
+    final nextWrite = AuthStore.canWriteEndpointSync(
+      apiOrPath: _m.api,
+      role: prefs.getString('role') ?? '',
+      permissions: prefs.getStringList('permissions'),
+    );
+    if (mounted && _canWriteCurrent != nextWrite) {
+      setState(() => _canWriteCurrent = nextWrite);
+    } else {
+      _canWriteCurrent = nextWrite;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    _reportRange = DateTimeRange(
+      start: today.subtract(const Duration(days: 29)),
+      end: today,
+    );
+    _reportYear = today.year;
     load();
+    _syncSub = RealtimeSync.instance.listen((_) {
+      if (mounted && !loading) {
+        load(silent: true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _syncSub?.cancel();
     search.dispose();
     super.dispose();
   }
 
-  Future<void> load() async {
-    if (mounted) {
+  Future<void> load({bool silent = false}) async {
+    if (mounted && !silent) {
       setState(() => loading = true);
     }
+    await _syncWritePermission();
     try {
-      final dynamic response = await Api.get(widget.m.api);
+      final dynamic response = await Api.get(_buildFetchEndpoint());
       final List<dynamic> rawList = response is List<dynamic>
           ? response
           : <dynamic>[];
@@ -140,11 +246,14 @@ class _CrudPageState extends State<CrudPage> {
             ),
           )
           .toList();
+      if (_m.path == '/categories') {
+        rows = CategoryTree.sortTreeOrder(rows);
+      }
       await _loadReferenceNames();
       error = null;
-      _currentPage = 0;
+      if (!silent) _currentPage = 0;
     } catch (e) {
-      error = '$e';
+      if (!silent) error = '$e';
     }
     if (mounted) {
       setState(() => loading = false);
@@ -153,23 +262,33 @@ class _CrudPageState extends State<CrudPage> {
 
   Future<void> _loadReferenceNames() async {
     final Map<String, Map<int, String>> nextMap = <String, Map<int, String>>{};
-    for (final Col col in widget.m.cols) {
+    for (final Col col in _m.cols) {
       final Map<String, String>? spec = _lookupSpec(col.key);
       if (spec == null) continue;
       try {
         final dynamic response = await Api.get(spec['api']!);
         if (response is! List<dynamic>) continue;
-        final Map<int, String> idMap = <int, String>{};
-        for (final dynamic item in response) {
-          if (item is Map<dynamic, dynamic>) {
+        final List<Map<String, dynamic>> rawMaps = response
+            .whereType<Map<dynamic, dynamic>>()
+            .map(
+              (Map<dynamic, dynamic> item) => item.map(
+                (dynamic k, dynamic v) => MapEntry<String, dynamic>('$k', v),
+              ),
+            )
+            .toList();
+        if (col.key == 'category_id') {
+          nextMap[col.key] = CategoryTree.buildBreadcrumbLabelMap(rawMaps);
+        } else {
+          final Map<int, String> idMap = <int, String>{};
+          for (final Map<String, dynamic> item in rawMaps) {
             final int? id = int.tryParse('${item[spec['id']] ?? item['id']}');
             final String label = '${item[spec['label']] ?? ''}'.trim();
             if (id != null && label.isNotEmpty) {
               idMap[id] = label;
             }
           }
+          nextMap[col.key] = idMap;
         }
-        nextMap[col.key] = idMap;
       } catch (_) {
         // Bỏ qua nếu tài khoản không có quyền đọc bảng tham chiếu phụ
       }
@@ -216,12 +335,12 @@ class _CrudPageState extends State<CrudPage> {
   List<Map<String, dynamic>> get _filteredRows {
     final String q = search.text.trim().toLowerCase();
     return rows.where((Map<String, dynamic> row) {
-      if (widget.m.path == '/tables' && _tableStatusFilter != 'ALL') {
+      if (_m.path == '/tables' && _tableStatusFilter != 'ALL') {
         final String st = '${row['status'] ?? ''}'.trim().toUpperCase();
         if (st != _tableStatusFilter) return false;
       }
       if (q.isEmpty) return true;
-      for (final Col col in widget.m.cols) {
+      for (final Col col in _m.cols) {
         final String rawVal = '${row[col.key] ?? ''}'.toLowerCase();
         if (rawVal.contains(q)) return true;
 
@@ -271,9 +390,22 @@ class _CrudPageState extends State<CrudPage> {
   }
 
   String _hint(String key, [Map<String, TextEditingController>? ctrls]) {
-    if (key == 'category_id') return 'Chọn nhóm hàng đã tạo trước đó';
+    if (key == 'category_id') {
+      if (_m.path == '/item-notes') {
+        return 'Để trống nếu áp dụng chung; chọn nhóm nếu chỉ hiện cho riêng nhóm đó';
+      }
+      return 'Chọn nhóm con cụ thể (nhóm cha đã có nhóm con sẽ làm tiêu đề phân nhóm)';
+    }
+    if (key == 'apply_to') {
+      return 'Lọc tự động để khách/thu ngân không thấy ghi chú lệch loại món';
+    }
+    if (key == 'content' && _m.path == '/item-notes') {
+      return 'Ví dụ: Ít đá, Không hành, Để riêng sốt... (hoặc chạm mẫu nhanh bên dưới)';
+    }
     if (key == 'area_id') return 'Chọn khu vực phục vụ của bàn';
-    if (key == 'parent_id') return 'Để trống nếu đây là nhóm hàng gốc';
+    if (key == 'parent_id') {
+      return 'Để trống nếu là Nhóm cha; chọn Nhóm cha nếu đây là Nhóm con';
+    }
     if (key == 'tax_rate_id') return 'Chọn mức thuế áp dụng (nếu có)';
     if (key == 'product_id') return 'Chọn mặt hàng cần hiển thị';
     if (key == 'method_name') return 'Ví dụ: Tiền mặt, Chuyển khoản QR, Thẻ...';
@@ -296,7 +428,7 @@ class _CrudPageState extends State<CrudPage> {
       if (type == 'AMOUNT') return 'Nhập số tiền giảm (VNĐ), ví dụ 30000';
       return 'Nhập giá trị giảm tương ứng với loại mã giảm giá';
     }
-    if (key == 'status' && widget.m.path == '/tables') {
+    if (key == 'status' && _m.path == '/tables') {
       return 'Chọn trạng thái hiện tại của bàn';
     }
     if (key == 'start_date' || key == 'end_date') {
@@ -364,8 +496,13 @@ class _CrudPageState extends State<CrudPage> {
         }
       }
     }
+    if (key == 'is_active' || key == 'is_available') {
+      final lower = value.toLowerCase();
+      return (lower == '0' || lower == 'false') ? 0 : 1;
+    }
     if (_enumValues.containsKey(key) ||
         key == 'food_type' ||
+        key == 'apply_to' ||
         key == 'discount_type') {
       return value.toUpperCase();
     }
@@ -412,7 +549,7 @@ class _CrudPageState extends State<CrudPage> {
       return '${_cleanLabel(key)} tối đa $maxLength ký tự';
     }
     if (value.isEmpty) {
-      final bool isRequired = _required[widget.m.path]?.contains(key) ?? false;
+      final bool isRequired = _required[_m.path]?.contains(key) ?? false;
       return isRequired
           ? 'Vui lòng nhập ${_cleanLabel(key).toLowerCase()}'
           : null;
@@ -438,8 +575,8 @@ class _CrudPageState extends State<CrudPage> {
       }
       final int? start = _timeSeconds(ctrls['start_time']?.text);
       final int? end = _timeSeconds(ctrls['end_time']?.text);
-      if (start != null && end != null && end <= start) {
-        return 'Giờ kết thúc phải sau giờ bắt đầu';
+      if (start != null && end != null && end == start) {
+        return 'Giờ kết thúc không được trùng giờ bắt đầu';
       }
       return null;
     }
@@ -516,7 +653,7 @@ class _CrudPageState extends State<CrudPage> {
   String _cleanLabel(String key) {
     if (key == 'food_type') return 'Loại nhóm hàng';
     if (key == 'discount_type') return 'Loại giảm giá';
-    for (final Col column in widget.m.cols) {
+    for (final Col column in _m.cols) {
       if (column.key == key) return column.label;
     }
     return key;
@@ -524,8 +661,11 @@ class _CrudPageState extends State<CrudPage> {
 
   List<MapEntry<String, String>>? _choiceOptionsFor(String key) {
     if (key == 'food_type') return _foodTypeOptions;
+    if (key == 'apply_to') return _applyToOptions;
+    if (key == 'is_active') return _activeStatusOptions;
+    if (key == 'is_available') return _availableStatusOptions;
     if (key == 'discount_type') return _discountTypeOptions;
-    if (key == 'status' && widget.m.path == '/tables') {
+    if (key == 'status' && _m.path == '/tables') {
       return _tableStatusOptions;
     }
     return null;
@@ -621,23 +761,37 @@ class _CrudPageState extends State<CrudPage> {
   ) {
     final Map<String, String>? spec = _lookupSpec(column.key);
     if (spec != null) {
+      final bool isOptionalItemNoteCategory =
+          _m.path == '/item-notes' && column.key == 'category_id';
       final bool allowEmpty =
-          column.key == 'parent_id' || column.key == 'tax_rate_id';
+          column.key == 'parent_id' ||
+          column.key == 'tax_rate_id' ||
+          isOptionalItemNoteCategory;
+      final List<Map<String, dynamic>> opts =
+          lookupData[column.key] ?? const <Map<String, dynamic>>[];
+      final bool lockedAsParent =
+          column.key == 'parent_id' &&
+          (lookupData['_locked_parent_picker']?.isNotEmpty ?? false);
       return LookupDropdown(
         label: _cleanLabel(column.key),
         value: int.tryParse(fieldControllers[column.key]!.text),
-        options: lookupData[column.key] ?? const <Map<String, dynamic>>[],
+        options: opts,
         idKey: spec['id']!,
         labelKey: spec['label']!,
-        helperText: _hint(column.key, fieldControllers),
+        enabled: !lockedAsParent,
+        helperText: lockedAsParent
+            ? 'Nhóm này đang là Nhóm cha (đã có nhóm con) nên giữ ở cấp cao nhất.'
+            : _hint(column.key, fieldControllers),
         allowNull: allowEmpty,
         nullLabel: column.key == 'parent_id'
-            ? 'Không có ngành hàng cha'
-            : 'Không áp dụng thuế',
+            ? 'Không có (Đây là Nhóm cha / Nhóm gốc)'
+            : (isOptionalItemNoteCategory
+                  ? 'Áp dụng cho mọi nhóm hàng phù hợp'
+                  : 'Không áp dụng thuế'),
         validator: (int? value) =>
             value == null &&
-                (_required[widget.m.path]?.contains(column.key) ?? false)
-            ? 'Vui lòng chọn ${_cleanLabel(column.key).toLowerCase()}'
+                (_required[_m.path]?.contains(column.key) ?? false)
+            ? 'Vui lòng chọn ${_cleanLabel(column.key).toLowerCase()} hợp lệ'
             : null,
         onChanged: (int? value) {
           fieldControllers[column.key]!.text = value?.toString() ?? '';
@@ -673,7 +827,7 @@ class _CrudPageState extends State<CrudPage> {
         ],
         validator: (String? value) =>
             (value == null || value.isEmpty) &&
-                (_required[widget.m.path]?.contains(column.key) ?? false)
+                (_required[_m.path]?.contains(column.key) ?? false)
             ? 'Vui lòng chọn ${_cleanLabel(column.key).toLowerCase()}'
             : null,
         onChanged: (String? value) {
@@ -799,7 +953,7 @@ class _CrudPageState extends State<CrudPage> {
 
     final String helper = _hint(column.key, fieldControllers);
 
-    return TextFormField(
+    final Widget textInput = TextFormField(
       controller: fieldControllers[column.key],
       minLines: isMultiline ? 2 : 1,
       maxLines: isMultiline ? 3 : 1,
@@ -813,6 +967,7 @@ class _CrudPageState extends State<CrudPage> {
       decoration: InputDecoration(
         labelText: _cleanLabel(column.key),
         helperText: helper.isEmpty ? null : helper,
+        helperMaxLines: 2,
         suffixText: suffixText,
         suffixIcon: isDateField
             ? IconButton(
@@ -841,10 +996,78 @@ class _CrudPageState extends State<CrudPage> {
                   : null),
       ),
     );
+
+    if (_m.path == '/item-notes' && column.key == 'content') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          textInput,
+          const SizedBox(height: 8),
+          const Text(
+            'Chạm chọn nhanh mẫu ghi chú phổ biến:',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final preset in _itemNoteQuickPresets)
+                ActionChip(
+                  visualDensity: const VisualDensity(
+                    horizontal: -2,
+                    vertical: -2,
+                  ),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  backgroundColor:
+                      fieldControllers['content']!.text.trim() == preset.text
+                      ? AppColors.primarySoft
+                      : AppColors.surfaceAlt,
+                  side: BorderSide(
+                    color:
+                        fieldControllers['content']!.text.trim() == preset.text
+                        ? AppColors.primary
+                        : AppColors.border,
+                  ),
+                  label: Text(
+                    preset.text,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color:
+                          fieldControllers['content']!.text.trim() ==
+                              preset.text
+                          ? AppColors.primaryDark
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  onPressed: () {
+                    fieldControllers['content']!.text = preset.text;
+                    if (fieldControllers.containsKey('apply_to')) {
+                      fieldControllers['apply_to']!.text = preset.applyTo;
+                    }
+                    onRefreshDialog();
+                  },
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return textInput;
   }
 
   Future<void> edit([Map<String, dynamic>? row]) async {
-    final List<Col> fields = widget.m.cols
+    final List<Col> fields = _m.cols
         .where((Col column) => column.editable)
         .toList();
     final Map<String, List<Map<String, dynamic>>> lookupData =
@@ -858,7 +1081,7 @@ class _CrudPageState extends State<CrudPage> {
           final List<dynamic> resList = response is List<dynamic>
               ? response
               : <dynamic>[];
-          lookupData[column.key] = resList
+          final List<Map<String, dynamic>> mappedList = resList
               .whereType<Map<dynamic, dynamic>>()
               .map(
                 (Map<dynamic, dynamic> e) => e.map(
@@ -866,6 +1089,45 @@ class _CrudPageState extends State<CrudPage> {
                 ),
               )
               .toList();
+          if (_m.path == '/products' && column.key == 'category_id') {
+            lookupData[column.key] =
+                CategoryTree.buildProductCategoryOptions(mappedList);
+          } else if (_m.path == '/item-notes' &&
+              column.key == 'category_id') {
+            final breadcrumbs = CategoryTree.buildBreadcrumbLabelMap(mappedList);
+            lookupData[column.key] = CategoryTree.sortTreeOrder(mappedList)
+                .map((c) {
+                  final cid = CategoryTree.idOf(c);
+                  final isChild = CategoryTree.parentIdOf(c) != null;
+                  final bLabel =
+                      (cid != null ? breadcrumbs[cid] : null) ??
+                      CategoryTree.nameOf(c);
+                  return <String, dynamic>{
+                    ...c,
+                    '_selected_label': bLabel,
+                    if (isChild) '_is_child': true,
+                  };
+                })
+                .toList();
+          } else if (_m.path == '/categories' &&
+              column.key == 'parent_id') {
+            final int? editingId = int.tryParse('${row?['id'] ?? ''}');
+            final bool isAlreadyParent =
+                CategoryTree.hasChildren(mappedList, editingId);
+            if (isAlreadyParent) {
+              lookupData[column.key] = <Map<String, dynamic>>[];
+              lookupData['_locked_parent_picker'] = <Map<String, dynamic>>[
+                <String, dynamic>{'locked': true},
+              ];
+            } else {
+              lookupData[column.key] = CategoryTree.buildValidParentOptions(
+                mappedList,
+                editingCategoryId: editingId,
+              );
+            }
+          } else {
+            lookupData[column.key] = mappedList;
+          }
         }
       }
     } catch (e) {
@@ -879,16 +1141,14 @@ class _CrudPageState extends State<CrudPage> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _CrudEditorDialog(
-        title: row == null
-            ? 'Thêm ${widget.m.title}'
-            : 'Chỉnh sửa ${widget.m.title}',
+        title: row == null ? 'Thêm ${_m.title}' : 'Chỉnh sửa ${_m.title}',
         subtitle: row == null
             ? 'Điền đầy đủ thông tin bên dưới rồi nhấn Lưu thay đổi.'
             : 'Cập nhật thông tin cho bản ghi #${row['id']}.',
         icon: row == null ? Icons.add_box_outlined : Icons.edit_note_rounded,
         fields: fields,
         initialRow: row,
-        menuPath: widget.m.path,
+        menuPath: _m.path,
         lookupData: lookupData,
         fieldBuilder: _buildEditorField,
         onSubmitAsync: (Map<String, String> rawValues) async {
@@ -900,14 +1160,15 @@ class _CrudPageState extends State<CrudPage> {
             } else if (entry.key == 'parent_id' ||
                 entry.key == 'tax_rate_id' ||
                 entry.key == 'image_url' ||
-                entry.key == 'description') {
+                entry.key == 'description' ||
+                (_m.path == '/item-notes' && entry.key == 'category_id')) {
               body[entry.key] = null;
             }
           }
           if (row == null) {
-            await Api.post(widget.m.api, body);
+            await Api.post(_m.api, body);
           } else {
-            await Api.put('${widget.m.api}/${row['id']}', body);
+            await Api.put('${_m.api}/${row['id']}', body);
           }
         },
       ),
@@ -916,8 +1177,8 @@ class _CrudPageState extends State<CrudPage> {
     if (saved != true || !mounted) return;
     _notify(
       row == null
-          ? 'Đã thêm mới ${widget.m.title.toLowerCase()} thành công'
-          : 'Đã lưu thay đổi cho ${widget.m.title.toLowerCase()}',
+          ? 'Đã thêm mới ${_m.title.toLowerCase()} thành công'
+          : 'Đã lưu thay đổi cho ${_m.title.toLowerCase()}',
     );
     await load();
   }
@@ -933,19 +1194,19 @@ class _CrudPageState extends State<CrudPage> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _CrudDeleteReasonDialog(
-        title: 'Xác nhận xóa ${widget.m.title.toLowerCase()}',
+        title: 'Xác nhận xóa ${_m.title.toLowerCase()}',
         subtitle:
             'Thao tác xóa bản ghi #${row['id'] ?? ''} sẽ được lưu vào nhật ký hệ thống.',
         quickReasons: quickReasons,
         onDeleteAsync: (String enteredReason) async {
-          await Api.delete('${widget.m.api}/${row['id']}', <String, String>{
+          await Api.delete('${_m.api}/${row['id']}', <String, String>{
             'reason': enteredReason,
           });
         },
       ),
     );
     if (deleted != true || !mounted) return;
-    _notify('Đã xóa bản ghi #${row['id']} thành công');
+    _notify('Đã chuyển bản ghi #${row['id']} vào mục Lý do xóa/trả');
     await load();
   }
 
@@ -982,7 +1243,7 @@ class _CrudPageState extends State<CrudPage> {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (_, _, _) => fallback(),
       ),
     );
   }
@@ -996,6 +1257,67 @@ class _CrudPageState extends State<CrudPage> {
       return const Text('—', style: TextStyle(color: AppTheme.textMuted));
     }
     final String text = '$raw';
+
+    if (_m.path == '/categories' && column.key == 'category_name') {
+      final int? rowId = CategoryTree.idOf(row);
+      final int childCount =
+          int.tryParse('${row['child_count'] ?? ''}') ??
+          (rowId == null ? 0 : CategoryTree.childrenOf(rows, rowId).length);
+      final int? parentId = CategoryTree.parentIdOf(row);
+      if (childCount > 0) {
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(
+                  Icons.folder_outlined,
+                  size: 17,
+                  color: AppColors.primaryDark,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            _badge(
+              'Nhóm cha ($childCount)',
+              AppColors.primaryDark,
+              AppColors.primarySoft,
+            ),
+          ],
+        );
+      }
+      if (parentId != null) {
+        return Padding(
+          padding: const EdgeInsets.only(left: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(
+                Icons.subdirectory_arrow_right_rounded,
+                size: 17,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  text,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
 
     if (column.key == 'id' || column.key == 'order_id') {
       return Text(
@@ -1024,7 +1346,18 @@ class _CrudPageState extends State<CrudPage> {
       }
     }
 
-    if (column.key == 'day') {
+    if (column.key == 'day' ||
+        column.key == 'start_date' ||
+        column.key == 'end_date') {
+      final RegExpMatch? isoMatch = RegExp(
+        r'^(\d{4})-(\d{2})-(\d{2})',
+      ).firstMatch(text.trim());
+      if (isoMatch != null) {
+        return Text(
+          '${isoMatch.group(3)}/${isoMatch.group(2)}/${isoMatch.group(1)}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        );
+      }
       final parsed = DateTime.tryParse(text);
       if (parsed != null) {
         return Text(
@@ -1032,6 +1365,41 @@ class _CrudPageState extends State<CrudPage> {
           style: const TextStyle(fontWeight: FontWeight.w600),
         );
       }
+    }
+
+    if (column.key == 'apply_to') {
+      switch (text.toUpperCase()) {
+        case 'FOOD':
+          return _badge('Chỉ Đồ ăn', AppTheme.primaryDark, AppTheme.primarySoft);
+        case 'DRINK':
+          return _badge(
+            'Chỉ Đồ uống',
+            const Color(0xFF0284C7),
+            const Color(0xFFE0F2FE),
+          );
+        case 'OTHER':
+          return _badge('Món khác', AppTheme.textSecondary, AppTheme.surfaceAlt);
+        default:
+          return _badge(
+            'Tất cả món',
+            AppTheme.textSecondary,
+            AppTheme.surfaceAlt,
+          );
+      }
+    }
+
+    if (column.key == 'is_active' || column.key == 'is_available') {
+      final bool active =
+          raw == true || raw == 1 || text.toLowerCase() == 'true' || text == '1';
+      final bool isAvailCol = column.key == 'is_available';
+      return _badge(
+        active
+            ? (isAvailCol ? 'Đang bán' : 'Đang dùng')
+            : (isAvailCol ? 'Tạm ngưng' : 'Tạm ẩn'),
+        active ? AppColors.success : AppColors.textMuted,
+        active ? AppColors.successBg : AppColors.surfaceAlt,
+        showDot: true,
+      );
     }
 
     if (column.key == 'food_type') {
@@ -1079,9 +1447,13 @@ class _CrudPageState extends State<CrudPage> {
     }
 
     if (column.key == 'discount_percent' || column.key == 'tax_percent') {
+      final num? pct = num.tryParse(text);
+      final String cleanPct = pct == null
+          ? text
+          : (pct == pct.roundToDouble() ? '${pct.toInt()}' : '$pct');
       return Text(
-        '$text%',
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        '$cleanPct%',
+        style: const TextStyle(fontWeight: FontWeight.w700),
       );
     }
 
@@ -1115,11 +1487,11 @@ class _CrudPageState extends State<CrudPage> {
     }
 
     if (column.key == 'status') {
-      if (widget.m.path == '/tables') {
+      if (_m.path == '/tables') {
         final StatusStyle st = AppColors.tableStatusStyle(text);
         return AppStatusChip.fromStatus(st, showDot: true);
       }
-      if (widget.m.path == '/payments') {
+      if (_m.path == '/payments') {
         switch (text.toUpperCase()) {
           case 'SUCCESS':
             return _badge(
@@ -1190,11 +1562,14 @@ class _CrudPageState extends State<CrudPage> {
   static const Set<String> _badgeKeys = <String>{
     'status',
     'food_type',
+    'apply_to',
+    'is_active',
+    'is_available',
     'discount_type',
   };
 
   Widget _buildMobileRecordCard(Map<String, dynamic> row) {
-    final List<Col> cols = widget.m.cols;
+    final List<Col> cols = _m.cols;
     Col? idCol;
     Col? primaryCol;
     Col? imageCol;
@@ -1225,7 +1600,7 @@ class _CrudPageState extends State<CrudPage> {
             : null,
         title: primaryCol != null
             ? _renderCell(primaryCol, row)
-            : Text(widget.m.title),
+            : Text(_m.title),
         trailing: idCol != null && row[idCol.key] != null
             ? AppStatusChip.count('#${row[idCol.key]}')
             : null,
@@ -1241,16 +1616,136 @@ class _CrudPageState extends State<CrudPage> {
         ],
         onEdit: readOnly ? null : () => edit(row),
         onDelete: readOnly ? null : () => remove(row),
+        onTap: _m.path == '/orders' ? () => _showOrderDetailsDialog(row) : null,
       ),
     );
   }
 
+  Future<void> _showOrderDetailsDialog(Map<String, dynamic> row) async {
+    final codeOrId = '${row['order_code'] ?? row['id'] ?? ''}'.trim();
+    if (codeOrId.isEmpty) return;
+    try {
+      final detail = await Api.getOrderDetail(codeOrId);
+      if (!mounted) return;
+      final items = (detail['items'] as List?) ?? const <dynamic>[];
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Chi tiết đơn ${detail['order_code'] ?? '#$codeOrId'}'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 460),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    'Bàn: ${detail['table_name'] ?? detail['table_id'] ?? '—'}  •  Trạng thái: ${detail['status'] ?? ''}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if ('${detail['note'] ?? ''}'.trim().isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Ghi chú: ${detail['note']}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1),
+                  ),
+                  if (items.isEmpty)
+                    const Text('Không có chi tiết món ăn.')
+                  else
+                    for (final dynamic it in items)
+                      if (it is Map)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      '${it['product_name'] ?? 'Món'} × ${it['quantity'] ?? 1}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if ('${it['note'] ?? ''}'.trim().isNotEmpty)
+                                      Text(
+                                        'Ghi chú: ${it['note']}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                formatMoney(it['total_price'] ?? 0),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      const Text(
+                        'Tổng thanh toán:',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        formatMoney(detail['total_amount'] ?? row['total'] ?? 0),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _notify('$e', isError: true);
+    }
+  }
+
   Widget _buildEmptyState(bool hasFilter) {
     return AppEmptyState(
-      icon: hasFilter ? Icons.search_off_rounded : widget.m.icon,
+      icon: hasFilter ? Icons.search_off_rounded : _m.icon,
       title: hasFilter
           ? 'Không tìm thấy bản ghi phù hợp'
-          : 'Chưa có dữ liệu ${widget.m.title.toLowerCase()}',
+          : 'Chưa có dữ liệu ${_m.title.toLowerCase()}',
       subtitle: hasFilter
           ? (search.text.trim().isNotEmpty
               ? 'Không có kết quả khớp với từ khóa "${search.text.trim()}".'
@@ -1276,34 +1771,75 @@ class _CrudPageState extends State<CrudPage> {
   }
 
   List<Widget> _buildTableFilters() {
-    if (widget.m.path != '/tables') return const <Widget>[];
-    return <Widget>[
-      AppFilterPicker<String>(
-        title: 'Lọc theo trạng thái bàn',
-        prefixLabel: 'Trạng thái',
-        icon: Icons.table_restaurant_outlined,
-        value: _tableStatusFilter,
-        options: const <AppFilterOption<String>>[
-          AppFilterOption<String>(value: 'ALL', label: 'Tất cả'),
-          AppFilterOption<String>(value: 'AVAILABLE', label: 'Bàn trống'),
-          AppFilterOption<String>(value: 'OCCUPIED', label: 'Đang có khách'),
-          AppFilterOption<String>(value: 'RESERVED', label: 'Đã đặt trước'),
-          AppFilterOption<String>(value: 'DISABLED', label: 'Tạm ngưng'),
-        ],
-        onChanged: (String next) => setState(() {
-          _tableStatusFilter = next;
-          _currentPage = 0;
-        }),
-      ),
-    ];
+    if (_m.path == '/tables') {
+      return <Widget>[
+        AppFilterPicker<String>(
+          title: 'Lọc theo trạng thái bàn',
+          prefixLabel: 'Trạng thái',
+          icon: Icons.table_restaurant_outlined,
+          value: _tableStatusFilter,
+          options: const <AppFilterOption<String>>[
+            AppFilterOption<String>(value: 'ALL', label: 'Tất cả'),
+            AppFilterOption<String>(value: 'AVAILABLE', label: 'Bàn trống'),
+            AppFilterOption<String>(value: 'OCCUPIED', label: 'Đang có khách'),
+            AppFilterOption<String>(value: 'RESERVED', label: 'Đã đặt trước'),
+            AppFilterOption<String>(value: 'DISABLED', label: 'Tạm ngưng'),
+          ],
+          onChanged: (String next) => setState(() {
+            _tableStatusFilter = next;
+            _currentPage = 0;
+          }),
+        ),
+      ];
+    }
+    if (_isDateRangeReport) {
+      return <Widget>[
+        DateRangeBar(
+          range: _reportRange,
+          onChanged: (DateTimeRange next) {
+            setState(() {
+              _reportRange = next;
+              _currentPage = 0;
+            });
+            load();
+          },
+        ),
+      ];
+    }
+    if (_isMonthlyReport) {
+      final int currentY = DateTime.now().year;
+      return <Widget>[
+        AppFilterPicker<int>(
+          title: 'Chọn năm xem báo cáo',
+          prefixLabel: 'Năm',
+          icon: Icons.calendar_today_outlined,
+          value: _reportYear,
+          options: <AppFilterOption<int>>[
+            for (int y = currentY; y >= currentY - 4; y--)
+              AppFilterOption<int>(value: y, label: 'Năm $y'),
+          ],
+          onChanged: (int nextYear) {
+            setState(() {
+              _reportYear = nextYear;
+              _currentPage = 0;
+            });
+            load();
+          },
+        ),
+      ];
+    }
+    return const <Widget>[];
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_m.path == '/void-reasons') {
+      return const VoidReasonsPage();
+    }
     final List<Map<String, dynamic>> visibleRows = _filteredRows;
     final bool hasSearch = search.text.trim().isNotEmpty;
-    final bool hasFilter = hasSearch ||
-        (widget.m.path == '/tables' && _tableStatusFilter != 'ALL');
+    final bool hasFilter =
+        hasSearch || (_m.path == '/tables' && _tableStatusFilter != 'ALL');
     final bool isMobile = AppBreakpoints.isMobile(context);
 
     final int totalPages = visibleRows.isEmpty
@@ -1322,17 +1858,17 @@ class _CrudPageState extends State<CrudPage> {
 
         final List<Widget> topChildren = <Widget>[
           AppPageHeader(
-            title: widget.m.title,
+            title: _m.title,
             subtitle: readOnly
                 ? 'Tra cứu dữ liệu tổng hợp và lịch sử giao dịch theo thời gian thực.'
-                : 'Quản lý thêm mới, cập nhật và tra cứu nhanh danh sách ${widget.m.title.toLowerCase()}.',
-            icon: widget.m.icon,
+                : 'Quản lý thêm mới, cập nhật và tra cứu nhanh danh sách ${_m.title.toLowerCase()}.',
+            icon: _m.icon,
             hideTitleOnMobile: true,
           ),
           const SizedBox(height: AppSpacing.md),
           AppActionBar(
             searchController: search,
-            searchHint: 'Tìm nhanh trong ${widget.m.title.toLowerCase()}...',
+            searchHint: 'Tìm nhanh trong ${_m.title.toLowerCase()}...',
             onSearchChanged: (_) => setState(() => _currentPage = 0),
             onSearchSubmitted: (_) => load(),
             countLabel: hasFilter
@@ -1359,7 +1895,7 @@ class _CrudPageState extends State<CrudPage> {
             scrollDirection: Axis.horizontal,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minWidth: MediaQuery.sizeOf(context).width * 0.7,
+                minWidth: (box.maxWidth - 32).clamp(0.0, 960.0),
               ),
               child: DataTable(
                 headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
@@ -1367,7 +1903,7 @@ class _CrudPageState extends State<CrudPage> {
                 dataRowMinHeight: 54,
                 dataRowMaxHeight: 66,
                 columns: <DataColumn>[
-                  for (final Col column in widget.m.cols)
+                  for (final Col column in _m.cols)
                     DataColumn(
                       label: Text(
                         _cleanLabel(column.key),
@@ -1377,7 +1913,7 @@ class _CrudPageState extends State<CrudPage> {
                         ),
                       ),
                     ),
-                  if (!readOnly)
+                  if (!readOnly || _m.path == '/orders')
                     const DataColumn(
                       label: Text(
                         'Thao tác',
@@ -1392,9 +1928,23 @@ class _CrudPageState extends State<CrudPage> {
                   for (final Map<String, dynamic> row in pageRows)
                     DataRow(
                       cells: <DataCell>[
-                        for (final Col column in widget.m.cols)
+                        for (final Col column in _m.cols)
                           DataCell(_renderCell(column, row)),
-                        if (!readOnly)
+                        if (_m.path == '/orders')
+                          DataCell(
+                            Tooltip(
+                              message: 'Xem chi tiết đơn hàng',
+                              child: IconButton(
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  color: _editBlue,
+                                  size: 19,
+                                ),
+                                onPressed: () => _showOrderDetailsDialog(row),
+                              ),
+                            ),
+                          )
+                        else if (!readOnly)
                           DataCell(
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1503,7 +2053,7 @@ class _CrudPageState extends State<CrudPage> {
                         vertical: AppSpacing.xl,
                       ),
                       child: AppLoading(
-                        message: 'Đang tải ${widget.m.title.toLowerCase()}...',
+                        message: 'Đang tải ${_m.title.toLowerCase()}...',
                       ),
                     ),
                   )
@@ -1547,8 +2097,7 @@ class _CrudPageState extends State<CrudPage> {
                   clipBehavior: Clip.antiAlias,
                   child: loading
                       ? AppLoading(
-                          message:
-                              'Đang tải ${widget.m.title.toLowerCase()}...',
+                          message: 'Đang tải ${_m.title.toLowerCase()}...',
                         )
                       : visibleRows.isEmpty
                           ? _buildEmptyState(hasFilter)
@@ -1623,8 +2172,21 @@ class _CrudEditorDialogState extends State<_CrudEditorDialog> {
     _ctrls = <String, TextEditingController>{};
     for (final Col column in widget.fields) {
       String initialText = '${widget.initialRow?[column.key] ?? ''}'.trim();
+      if ((column.key == 'start_date' || column.key == 'end_date') &&
+          initialText.contains('T')) {
+        initialText = initialText.split('T').first.trim();
+      }
+      if (column.key == 'is_active' || column.key == 'is_available') {
+        if (widget.initialRow == null) {
+          initialText = '1';
+        } else {
+          final lower = initialText.toLowerCase();
+          initialText = (lower == '0' || lower == 'false') ? '0' : '1';
+        }
+      }
       if (widget.initialRow == null && initialText.isEmpty) {
         if (column.key == 'food_type') initialText = 'FOOD';
+        if (column.key == 'apply_to') initialText = 'ALL';
         if (column.key == 'discount_type') initialText = 'PERCENT';
         if (column.key == 'status' && widget.menuPath == '/tables') {
           initialText = 'AVAILABLE';
@@ -1878,19 +2440,66 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
   ];
 
   String? _statusHint;
+  bool _statusIsSuccess = false;
+  bool _uploading = false;
+  Uint8List? _localPreviewBytes;
+
+  Future<void> _pickFromDevice() async {
+    if (_uploading) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _statusHint = null;
+      _statusIsSuccess = false;
+    });
+    try {
+      final picked = await LocalImagePicker.pickImage();
+      if (picked == null || !mounted) return;
+      setState(() {
+        _uploading = true;
+        _localPreviewBytes = picked.bytes;
+        _statusHint = 'Đang tải hình ảnh từ máy lên...';
+        _statusIsSuccess = false;
+      });
+      final uploadedUrl = await Api.uploadProductImage(
+        filename: picked.filename,
+        bytes: picked.bytes,
+      );
+      if (!mounted) return;
+      widget.controller.text = uploadedUrl;
+      setState(() {
+        _uploading = false;
+        _statusHint = 'Đã tải ảnh từ máy lên thành công!';
+        _statusIsSuccess = true;
+      });
+      widget.onChanged();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _uploading = false;
+        _localPreviewBytes = null;
+        _statusHint = '$e';
+        _statusIsSuccess = false;
+      });
+    }
+  }
 
   Future<void> _pasteFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      setState(
-        () => _statusHint = 'Bộ nhớ tạm đang trống, hãy sao chép link ảnh trước.',
-      );
+      setState(() {
+        _statusHint = 'Bộ nhớ tạm đang trống, hãy sao chép link ảnh trước.';
+        _statusIsSuccess = false;
+      });
       return;
     }
     widget.controller.text = text;
-    setState(() => _statusHint = null);
+    setState(() {
+      _localPreviewBytes = null;
+      _statusHint = null;
+      _statusIsSuccess = false;
+    });
     widget.onChanged();
   }
 
@@ -1965,7 +2574,7 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
                                 child: Image.network(
                                   entry.value,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const ColoredBox(
+                                  errorBuilder: (_, _, _) => const ColoredBox(
                                     color: AppColors.surfaceAlt,
                                     child: Icon(Icons.restaurant_rounded),
                                   ),
@@ -2002,7 +2611,11 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
     );
     if (pickedUrl != null && mounted) {
       widget.controller.text = pickedUrl;
-      setState(() => _statusHint = null);
+      setState(() {
+        _localPreviewBytes = null;
+        _statusHint = null;
+        _statusIsSuccess = false;
+      });
       widget.onChanged();
     }
   }
@@ -2011,32 +2624,44 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
   Widget build(BuildContext context) {
     final resolved = Api.resolveMediaUrl(widget.controller.text);
 
-    Widget placeholder() => Container(
-          height: 132,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppColors.surfaceAlt,
-            borderRadius: AppRadius.mdAll,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                Icons.image_outlined,
-                size: 34,
-                color: AppColors.textMuted,
-              ),
-              SizedBox(height: 6),
-              Text(
-                'Chưa có hình ảnh món ăn',
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+    Widget placeholder() => InkWell(
+          onTap: _uploading ? null : _pickFromDevice,
+          borderRadius: AppRadius.mdAll,
+          child: Container(
+            height: 136,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt,
+              borderRadius: AppRadius.mdAll,
+              border: Border.all(color: AppColors.border),
+            ),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  Icons.add_photo_alternate_outlined,
+                  size: 34,
+                  color: AppColors.primaryDark,
                 ),
-              ),
-            ],
+                SizedBox(height: 6),
+                Text(
+                  'Chạm để chọn hình ảnh từ máy',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Hoặc chọn ảnh mẫu / dán link ảnh bên dưới',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
 
@@ -2052,7 +2677,37 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
           ),
         ),
         const SizedBox(height: 8),
-        if (resolved.isEmpty)
+        if (_localPreviewBytes != null)
+          ClipRRect(
+            borderRadius: AppRadius.mdAll,
+            child: SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Image.memory(
+                    _localPreviewBytes!,
+                    fit: BoxFit.cover,
+                  ),
+                  if (_uploading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.42),
+                      alignment: Alignment.center,
+                      child: const SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.6,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        else if (resolved.isEmpty)
           placeholder()
         else
           ClipRRect(
@@ -2063,7 +2718,7 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
               child: Image.network(
                 resolved,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => placeholder(),
+                errorBuilder: (_, _, _) => placeholder(),
               ),
             ),
           ),
@@ -2072,11 +2727,33 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
           spacing: 8,
           runSpacing: 8,
           children: <Widget>[
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primarySoft,
+                foregroundColor: AppColors.primaryDark,
+                minimumSize: const Size(0, AppSpacing.minTouchTarget),
+              ),
+              onPressed: _uploading ? null : _pickFromDevice,
+              icon: _uploading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primaryDark,
+                      ),
+                    )
+                  : const Icon(Icons.upload_file_rounded, size: 18),
+              label: Text(
+                _uploading ? 'Đang tải...' : 'Chọn ảnh từ máy',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, AppSpacing.minTouchTarget),
               ),
-              onPressed: _openSampleGallery,
+              onPressed: _uploading ? null : _openSampleGallery,
               icon: const Icon(Icons.photo_library_outlined, size: 18),
               label: const Text('Chọn ảnh mẫu'),
             ),
@@ -2084,21 +2761,28 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, AppSpacing.minTouchTarget),
               ),
-              onPressed: _pasteFromClipboard,
+              onPressed: _uploading ? null : _pasteFromClipboard,
               icon: const Icon(Icons.content_paste_rounded, size: 18),
               label: const Text('Dán link ảnh'),
             ),
-            if (widget.controller.text.trim().isNotEmpty)
+            if (widget.controller.text.trim().isNotEmpty ||
+                _localPreviewBytes != null)
               TextButton.icon(
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.danger,
                   minimumSize: const Size(0, AppSpacing.minTouchTarget),
                 ),
-                onPressed: () {
-                  widget.controller.clear();
-                  setState(() => _statusHint = null);
-                  widget.onChanged();
-                },
+                onPressed: _uploading
+                    ? null
+                    : () {
+                        widget.controller.clear();
+                        setState(() {
+                          _localPreviewBytes = null;
+                          _statusHint = null;
+                          _statusIsSuccess = false;
+                        });
+                        widget.onChanged();
+                      },
                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 label: const Text('Xóa ảnh'),
               ),
@@ -2108,8 +2792,8 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
           const SizedBox(height: 6),
           Text(
             _statusHint!,
-            style: const TextStyle(
-              color: AppColors.warning,
+            style: TextStyle(
+              color: _statusIsSuccess ? AppColors.success : AppColors.warning,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -2119,7 +2803,11 @@ class _ProductImagePickerFieldState extends State<_ProductImagePickerField> {
         TextFormField(
           controller: widget.controller,
           onChanged: (_) {
-            setState(() => _statusHint = null);
+            setState(() {
+              _localPreviewBytes = null;
+              _statusHint = null;
+              _statusIsSuccess = false;
+            });
             widget.onChanged();
           },
           decoration: const InputDecoration(

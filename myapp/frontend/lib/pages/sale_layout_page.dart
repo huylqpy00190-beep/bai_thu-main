@@ -1,12 +1,21 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
 import '../core/api.dart';
 import '../core/app_theme.dart';
+import '../core/category_tree.dart';
+import '../core/coupon_helper.dart';
 import '../core/format.dart';
+import '../core/happy_hour_helper.dart';
+import '../core/item_note_helper.dart';
+import '../core/realtime_sync.dart';
 import '../widgets/common/app_ui.dart';
 import '../widgets/confirm_dialog.dart';
+
+class _TablePosDraft {
+  final Map<int, _PosCartLine> cart = <int, _PosCartLine>{};
+  String? couponCode;
+  String note = '';
+}
 
 class _PosCartLine {
   final Map<String, dynamic> product;
@@ -21,8 +30,17 @@ class _PosCartLine {
   int get productId =>
       int.tryParse('${product['id'] ?? product['product_id'] ?? 0}') ?? 0;
   String get name => '${product['product_name'] ?? 'Món ăn'}';
-  double get price => double.tryParse('${product['price'] ?? 0}') ?? 0;
-  double get lineTotal => price * quantity;
+  double get price =>
+      double.tryParse('${product['effective_price'] ?? product['price'] ?? 0}') ??
+      0;
+  double get taxPercent =>
+      (double.tryParse('${product['tax_percent'] ?? 0}') ?? 0).clamp(0.0, 100.0);
+  double get lineSubtotal =>
+      double.parse((price * quantity).toStringAsFixed(2));
+  double get lineTax =>
+      double.parse((lineSubtotal * taxPercent / 100.0).toStringAsFixed(2));
+  double get lineTotal =>
+      double.parse((lineSubtotal + lineTax).toStringAsFixed(2));
 }
 
 class SaleLayoutPage extends StatelessWidget {
@@ -69,6 +87,9 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   List<Map<String, dynamic>> areas = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> recentOrders = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> paymentMethods = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> coupons = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> happyHours = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> itemNotes = <Map<String, dynamic>>[];
 
   final Map<int, Map<String, dynamic>> _openOrderDetails =
       <int, Map<String, dynamic>>{};
@@ -82,8 +103,16 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _orderNoteController = TextEditingController();
+  bool _syncingNoteController = false;
 
-  final Map<int, _PosCartLine> _posCart = <int, _PosCartLine>{};
+  // Cô lập khay nháp món, mã giảm giá và ghi chú theo từng bàn (BUG-07)
+  final Map<int, _TablePosDraft> _draftsByTable = <int, _TablePosDraft>{};
+  _TablePosDraft get _currentDraft =>
+      _draftsByTable.putIfAbsent(_selectedTableId ?? 0, _TablePosDraft.new);
+  Map<int, _PosCartLine> get _posCart => _currentDraft.cart;
+  String? get _selectedPosCouponCode => _currentDraft.couponCode;
+  set _selectedPosCouponCode(String? value) => _currentDraft.couponCode = value;
+
   final ValueNotifier<int> _billRevision = ValueNotifier<int>(0);
 
   int page = 1;
@@ -94,23 +123,35 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   DateTime? _lastSyncAt;
 
   Timer? _pollTimer;
-  Timer? _wsReconnectTimer;
-  WebSocketChannel? _wsChannel;
+  StreamSubscription<Map<String, dynamic>>? _realtimeSub;
   bool _isWsConnected = false;
+
+  void _switchSelectedTable(int? nextTableId) {
+    if (_selectedTableId == nextTableId) return;
+    _currentDraft.note = _orderNoteController.text;
+    _selectedTableId = nextTableId;
+    _syncingNoteController = true;
+    _orderNoteController.text = _currentDraft.note;
+    _syncingNoteController = false;
+  }
 
   @override
   void initState() {
     super.initState();
+    _orderNoteController.addListener(() {
+      if (!_syncingNoteController) {
+        _currentDraft.note = _orderNoteController.text;
+      }
+    });
     load();
     _startBackgroundPolling();
-    _connectWebSocket();
+    _connectRealtime();
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
-    _wsReconnectTimer?.cancel();
-    _wsChannel?.sink.close();
+    _realtimeSub?.cancel();
     _searchController.dispose();
     _orderNoteController.dispose();
     _billRevision.dispose();
@@ -119,73 +160,20 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
 
   void _startBackgroundPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _pollBackgroundSync();
     });
   }
 
-  Uri? _resolveWsUri() {
-    final base = Api.base;
-    if (base.startsWith('http://') || base.startsWith('https://')) {
-      final parsed = Uri.parse(base);
-      final scheme = parsed.scheme == 'https' ? 'wss' : 'ws';
-      final basePath = parsed.path.endsWith('/')
-          ? parsed.path.substring(0, parsed.path.length - 1)
-          : parsed.path;
-      return parsed.replace(scheme: scheme, path: '$basePath/ws');
-    }
-    if (kIsWeb) {
-      final origin = Uri.base;
-      final scheme = origin.scheme == 'https' ? 'wss' : 'ws';
-      final prefix = base.startsWith('/') ? base : '/$base';
-      final cleanPrefix = prefix.endsWith('/')
-          ? prefix.substring(0, prefix.length - 1)
-          : prefix;
-      return Uri(
-        scheme: scheme,
-        host: origin.host,
-        port: origin.hasPort ? origin.port : null,
-        path: '$cleanPrefix/ws',
-      );
-    }
-    return null;
-  }
-
-  void _scheduleWsReconnect() {
-    _wsReconnectTimer?.cancel();
-    _wsReconnectTimer = Timer(const Duration(seconds: 8), () {
-      if (mounted) _connectWebSocket();
+  void _connectRealtime() {
+    _realtimeSub?.cancel();
+    _realtimeSub = RealtimeSync.instance.listen((_) {
+      if (!mounted) return;
+      if (!_isWsConnected) {
+        setState(() => _isWsConnected = true);
+      }
+      _pollBackgroundSync();
     });
-  }
-
-  void _connectWebSocket() {
-    if (!mounted) return;
-    final wsUri = _resolveWsUri();
-    if (wsUri == null) return;
-    try {
-      _wsChannel?.sink.close();
-      _wsChannel = WebSocketChannel.connect(wsUri);
-      _wsChannel!.stream.listen(
-        (_) {
-          if (!mounted) return;
-          if (!_isWsConnected) {
-            setState(() => _isWsConnected = true);
-          }
-          _pollBackgroundSync();
-        },
-        onDone: () {
-          _isWsConnected = false;
-          _scheduleWsReconnect();
-        },
-        onError: (_) {
-          _isWsConnected = false;
-          _scheduleWsReconnect();
-        },
-      );
-    } catch (_) {
-      _isWsConnected = false;
-      _scheduleWsReconnect();
-    }
   }
 
   List<Map<String, dynamic>> _castMapList(dynamic raw) {
@@ -207,6 +195,9 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
         Api.get('/areas').catchError((_) => <dynamic>[]),
         Api.get('/reports/orders').catchError((_) => <dynamic>[]),
         Api.get('/payment-methods').catchError((_) => <dynamic>[]),
+        Api.get('/coupons').catchError((_) => <dynamic>[]),
+        Api.get('/happy-hours').catchError((_) => <dynamic>[]),
+        Api.get('/item-notes').catchError((_) => <dynamic>[]),
       ]);
       if (!mounted) return;
       layouts = _castMapList(results[0]);
@@ -216,6 +207,9 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       areas = _castMapList(results[4]);
       recentOrders = _castMapList(results[5]);
       paymentMethods = _castMapList(results[6]);
+      coupons = _castMapList(results[7]);
+      happyHours = _castMapList(results[8]);
+      itemNotes = _castMapList(results[9]);
 
       await _syncOpenOrderDetails(allowAlert: false);
       _ensureDefaultTableSelected();
@@ -385,7 +379,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 onPressed: () {
                   if (!mounted) return;
                   setState(() {
-                    _selectedTableId = tableId;
+                    _switchSelectedTable(tableId);
                     _layoutEditMode = false;
                   });
                   _billRevision.value++;
@@ -401,9 +395,9 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       return;
     }
     if (tables.isNotEmpty) {
-      _selectedTableId = _tableIdOf(tables.first);
+      _switchSelectedTable(_tableIdOf(tables.first));
     } else {
-      _selectedTableId = null;
+      _switchSelectedTable(null);
     }
   }
 
@@ -467,14 +461,43 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     );
   }
 
+  double get _cartNetSubtotal =>
+      _posCart.values.fold<double>(0, (sum, line) => sum + line.lineSubtotal);
+
+  double get _cartTaxAmount =>
+      _posCart.values.fold<double>(0, (sum, line) => sum + line.lineTax);
+
   double get _cartSubtotal =>
       _posCart.values.fold<double>(0, (sum, line) => sum + line.lineTotal);
 
   int get _cartTotalQty =>
       _posCart.values.fold<int>(0, (sum, line) => sum + line.quantity);
 
+  Map<String, dynamic>? get _selectedPosCoupon =>
+      CouponHelper.findByCode(coupons, _selectedPosCouponCode);
+
+  /// Bàn chỉ cho áp thêm mã giảm giá trên phần đơn chưa từng giảm giá trước đó.
+  double get _discountEligibleGross {
+    double eligible = _cartSubtotal;
+    for (final o in _ordersForTable(_selectedTableId)) {
+      final disc = double.tryParse('${o['discount_amount'] ?? 0}') ?? 0;
+      if (disc <= 0) {
+        eligible += double.tryParse('${o['total_amount'] ?? 0}') ?? 0;
+      }
+    }
+    return eligible;
+  }
+
+  double get _posCouponDiscount => CouponHelper.calculateDiscount(
+        _selectedPosCoupon,
+        _discountEligibleGross,
+      );
+
   double get _combinedBillTotal =>
-      _savedOrdersTotalForTable(_selectedTableId) + _cartSubtotal;
+      (_savedOrdersTotalForTable(_selectedTableId) +
+              _cartSubtotal -
+              _posCouponDiscount)
+          .clamp(0.0, double.infinity);
 
   Map<int, Map<String, dynamic>> get _quickLayoutByProductId {
     final map = <int, Map<String, dynamic>>{};
@@ -508,9 +531,18 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       if (_onlyQuickButtons && !quickMap.containsKey(pid)) {
         return false;
       }
-      if (_selectedCategoryId != null &&
-          int.tryParse('${p['category_id'] ?? ''}') != _selectedCategoryId) {
-        return false;
+      if (_selectedCategoryId != null) {
+        final allowedIds = CategoryTree.matchingCategoryIds(
+          categories,
+          _selectedCategoryId!,
+        );
+        final pCatId = int.tryParse('${p['category_id'] ?? ''}');
+        final pParentId = int.tryParse('${p['parent_category_id'] ?? ''}');
+        final matched = (pCatId != null && allowedIds.contains(pCatId)) ||
+            (pParentId != null && pParentId == _selectedCategoryId);
+        if (!matched) {
+          return false;
+        }
       }
       if (q.isNotEmpty) {
         final name = '${p['product_name'] ?? ''}'.toLowerCase();
@@ -537,6 +569,12 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     return list;
   }
 
+  double _availableStockOf(Map<String, dynamic> product) {
+    final raw = product['available_stock'] ?? product['stock_quantity'];
+    if (raw == null) return 999999;
+    return double.tryParse('$raw') ?? 0;
+  }
+
   void _addToCart(Map<String, dynamic> product) {
     if (_selectedTableId == null) {
       _notify('Vui lòng chọn bàn trước khi thêm món.', isError: true);
@@ -544,12 +582,44 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     }
     final pid = _productIdOf(product);
     if (pid <= 0) return;
+
+    final maxStock = _availableStockOf(product);
+    final currentQty = _posCart[pid]?.quantity ?? 0;
+    if (maxStock <= 0) {
+      _notify(
+        'Món "${product['product_name'] ?? 'Món ăn'}" hiện đã hết hàng trong kho.',
+        isError: true,
+      );
+      return;
+    }
+    if (currentQty + 1 > maxStock) {
+      final maxLabel = maxStock == maxStock.roundToDouble()
+          ? '${maxStock.toInt()}'
+          : '$maxStock';
+      _notify(
+        'Món "${product['product_name'] ?? 'Món ăn'}" chỉ còn $maxLabel phần khả dụng.',
+        isError: true,
+      );
+      return;
+    }
+
+    final hhEval = HappyHourHelper.evaluateLocal(happyHours);
+    final hhApplies = hhEval.active != null &&
+        HappyHourHelper.appliesToProduct(hhEval.active, pid);
+    final hhPct = !hhApplies
+        ? 0.0
+        : (double.tryParse('${hhEval.active!['discount_percent'] ?? 0}') ?? 0);
+    final basePrice = double.tryParse('${product['price'] ?? 0}') ?? 0;
+    final enriched = <String, dynamic>{
+      ...product,
+      'effective_price': HappyHourHelper.applyDiscount(basePrice, hhPct),
+    };
     setState(() {
       final existing = _posCart[pid];
       if (existing != null) {
         existing.quantity += 1;
       } else {
-        _posCart[pid] = _PosCartLine(product: product, quantity: 1);
+        _posCart[pid] = _PosCartLine(product: enriched, quantity: 1);
       }
     });
     _billRevision.value++;
@@ -558,6 +628,19 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   void _updateCartQty(int productId, int delta) {
     final existing = _posCart[productId];
     if (existing == null) return;
+    if (delta > 0) {
+      final maxStock = _availableStockOf(existing.product);
+      if (existing.quantity + delta > maxStock) {
+        final maxLabel = maxStock == maxStock.roundToDouble()
+            ? '${maxStock.toInt()}'
+            : '$maxStock';
+        _notify(
+          'Món "${existing.name}" chỉ còn tối đa $maxLabel phần trong kho.',
+          isError: true,
+        );
+        return;
+      }
+    }
     setState(() {
       existing.quantity += delta;
       if (existing.quantity <= 0) {
@@ -568,12 +651,16 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   }
 
   Future<void> _editCartLineNote(_PosCartLine line) async {
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (_) => _PosCartNoteDialog(
-        itemName: line.name,
-        initialNote: line.note,
-      ),
+    final suggestions = ItemNoteHelper.suggestionsForProduct(
+      product: line.product,
+      allItemNotes: itemNotes,
+      categories: categories,
+    );
+    final saved = await showSmartItemNoteDialog(
+      context,
+      itemName: line.name,
+      initialNote: line.note,
+      suggestions: suggestions,
     );
     if (saved == null || !mounted) return;
     setState(() => line.note = saved);
@@ -581,6 +668,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   }
 
   Future<void> _saveCurrentOrderToTable() async {
+    if (_submittingPos) return;
     final table = _selectedTable;
     if (table == null) {
       _notify('Vui lòng chọn bàn cần lưu đơn.', isError: true);
@@ -605,10 +693,16 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
           )
           .toList();
       final orderNote = _orderNoteController.text.trim();
+      final couponToSave = (_selectedPosCouponCode ?? '').trim();
+      final canApplyOnNewCart = couponToSave.isNotEmpty &&
+          (_selectedPosCoupon == null ||
+              _cartSubtotal + 0.001 >=
+                  CouponHelper.minOrderOf(_selectedPosCoupon!));
       final created = await Api.createPosOrder(
         tableId: tableId,
         items: itemsPayload,
         note: orderNote.isEmpty ? 'Nhân viên gọi thêm món tại POS' : orderNote,
+        couponCode: canApplyOnNewCart ? couponToSave : null,
       );
 
       final createdId = int.tryParse('${created['id'] ?? created['order_id']}');
@@ -617,6 +711,10 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       }
 
       _posCart.clear();
+      if (canApplyOnNewCart) {
+        _selectedPosCouponCode = null;
+      }
+      _currentDraft.note = '';
       _orderNoteController.clear();
       await _reloadPosStateAfterMutation();
       _notify('Đã lưu đơn vào ${table['table_name']} thành công!');
@@ -638,10 +736,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     if (id <= 0) return;
     setState(() => _submittingPos = true);
     try {
-      await Api.put('/tables/$id', <String, dynamic>{
-        'area_id': table['area_id'],
-        'table_name': table['table_name'],
-        'capacity': table['capacity'] ?? 4,
+      await Api.put('/tables/$id/status', <String, dynamic>{
         'status': newStatus,
       });
       await _reloadPosStateAfterMutation();
@@ -898,7 +993,10 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     setState(() => _submittingPos = true);
     _billRevision.value++;
     try {
-      if (_posCart.isNotEmpty) {
+      String? pendingCoupon = (_selectedPosCouponCode ?? '').trim();
+      if (pendingCoupon.isEmpty) pendingCoupon = null;
+
+      if (_posCart.isNotEmpty && activeOrders.isEmpty) {
         final orderNote = _orderNoteController.text.trim();
         final newOrder = await Api.createPosOrder(
           tableId: tableId,
@@ -913,22 +1011,47 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
               .toList(),
           note: orderNote.isEmpty ? 'Thanh toán trực tiếp tại POS' : orderNote,
           checkoutMethodId: selectedMethodId,
+          couponCode: pendingCoupon,
         );
         final newOrderId =
             int.tryParse('${newOrder['id'] ?? newOrder['order_id'] ?? ''}');
         if (newOrderId != null) {
           _knownCustomerOrderIds.add(newOrderId);
         }
-      }
-
-      for (final order in activeOrders) {
-        final oid = int.tryParse('${order['order_id'] ?? order['id'] ?? ''}');
-        if (oid != null) {
-          await Api.checkoutOrder(oid, selectedMethodId);
+      } else {
+        if (_posCart.isNotEmpty) {
+          final orderNote = _orderNoteController.text.trim();
+          final merged = await Api.createPosOrder(
+            tableId: tableId,
+            items: _posCart.values
+                .map(
+                  (e) => <String, dynamic>{
+                    'product_id': e.productId,
+                    'quantity': e.quantity,
+                    if (e.note.trim().isNotEmpty) 'note': e.note.trim(),
+                  },
+                )
+                .toList(),
+            note: orderNote.isEmpty ? 'Gọi thêm món trước thanh toán' : orderNote,
+          );
+          final mid = int.tryParse('${merged['id'] ?? merged['order_id'] ?? ''}');
+          if (mid != null) {
+            _knownCustomerOrderIds.add(mid);
+          }
+          _posCart.clear();
+          _currentDraft.note = '';
+          _orderNoteController.clear();
         }
+        await Api.checkoutTable(
+          tableId,
+          selectedMethodId,
+          couponCode: pendingCoupon,
+        );
       }
 
       _posCart.clear();
+      _selectedPosCouponCode = null;
+      _currentDraft.note = '';
       _orderNoteController.clear();
       await _reloadPosStateAfterMutation();
 
@@ -1302,7 +1425,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             ),
             child: ValueListenableBuilder<int>(
               valueListenable: _billRevision,
-              builder: (_, __, ___) => _buildBillPanel(
+              builder: (_, _, _) => _buildBillPanel(
                 isSheet: true,
                 scrollController: scrollCtrl,
               ),
@@ -1810,7 +1933,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
                 scrollDirection: Axis.horizontal,
                 itemCount: visibleTables.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (_, index) => SizedBox(
                   width: 168,
                   child: _buildTableCard(visibleTables[index], isCompact: true),
@@ -1896,7 +2019,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
         borderRadius: BorderRadius.circular(16),
         onTap: () {
           setState(() {
-            _selectedTableId = tid;
+            _switchSelectedTable(tid);
             if (!isCompact) _compactTab = 1;
           });
           _billRevision.value++;
@@ -1989,6 +2112,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   Widget _buildMenuPickerSection() {
     final quickMap = _quickLayoutByProductId;
     final items = _filteredProducts;
+    final hhEval = HappyHourHelper.evaluateLocal(happyHours);
 
     return Container(
       color: AppTheme.surface,
@@ -2000,6 +2124,10 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                HappyHourBanner(
+                  activeHappyHour: hhEval.active,
+                  todayHappyHours: hhEval.todayList,
+                ),
                 Row(
                   children: [
                     Expanded(
@@ -2036,10 +2164,12 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                         label: 'Nút bán nhanh (${quickMap.length})',
                         icon: Icons.bolt_rounded,
                       ),
-                    for (final c in categories)
+                    for (final c in CategoryTree.sortTreeOrder(categories))
                       AppFilterOption<String>(
                         value: 'CAT_${_categoryIdOf(c)}',
-                        label: '${c['category_name'] ?? ''}',
+                        label: CategoryTree.parentIdOf(c) != null
+                            ? '↳ ${CategoryTree.buildBreadcrumbLabelMap(categories)[_categoryIdOf(c)] ?? '${c['category_name'] ?? ''}'}'
+                            : '${c['category_name'] ?? ''}',
                       ),
                   ],
                   onChanged: (String picked) => setState(() {
@@ -2124,10 +2254,15 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     final accentColor =
         colors['${quickLayout?['color'] ?? ''}'] ?? AppTheme.primary;
     final imageUrl = Api.resolveMediaUrl(product['image_url']);
-    final stock = double.tryParse('${product['stock_quantity'] ?? 0}') ?? 0;
+    final stock = _availableStockOf(product);
+    final isOutOfStock = stock <= 0;
 
     return Material(
-      color: inCartQty > 0 ? AppTheme.primarySoft.withValues(alpha: 0.45) : AppTheme.surface,
+      color: isOutOfStock
+          ? AppTheme.surfaceAlt
+          : (inCartQty > 0
+              ? AppTheme.primarySoft.withValues(alpha: 0.45)
+              : AppTheme.surface),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -2155,7 +2290,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                             width: 42,
                             height: 42,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
+                            errorBuilder: (_, _, _) =>
                                 _productFallbackAvatar(accentColor),
                           )
                         : _productFallbackAvatar(accentColor),
@@ -2252,15 +2387,54 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(
-                      formatMoney(product['price']),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                        color: AppTheme.primaryDark,
-                      ),
+                    child: Builder(
+                      builder: (_) {
+                        final hhEval = HappyHourHelper.evaluateLocal(
+                          happyHours,
+                        );
+                        final hhApplies = hhEval.active != null &&
+                            HappyHourHelper.appliesToProduct(
+                              hhEval.active,
+                              pid,
+                            );
+                        final hhPct = !hhApplies
+                            ? 0.0
+                            : (double.tryParse(
+                                    '${hhEval.active!['discount_percent'] ?? 0}',
+                                  ) ??
+                                  0);
+                        final baseP =
+                            double.tryParse('${product['price'] ?? 0}') ?? 0;
+                        final effP = HappyHourHelper.applyDiscount(
+                          baseP,
+                          hhPct,
+                        );
+                        return Wrap(
+                          spacing: 5,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              formatMoney(effP),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: AppTheme.primaryDark,
+                              ),
+                            ),
+                            if (hhPct > 0 && baseP > effP)
+                              Text(
+                                formatMoney(baseP),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.textMuted,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   Text(
@@ -2507,7 +2681,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                         ),
                       ),
                       Text(
-                        formatMoney(_cartSubtotal),
+                        formatMoney(_cartNetSubtotal),
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -2516,10 +2690,113 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                       ),
                     ],
                   ),
+                  if (_cartTaxAmount > 0) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Thuế VAT (món chọn thêm):',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '+${formatMoney(_cartTaxAmount)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Divider(height: 1),
                   ),
+                ] else if (savedTotal <= 0 && _cartTaxAmount > 0) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Tạm tính ($_cartTotalQty món):',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        formatMoney(_cartNetSubtotal),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Thuế VAT:',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        '+${formatMoney(_cartTaxAmount)}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                ],
+                if (savedTotal > 0 || _cartSubtotal > 0) ...[
+                  CouponSelectorCard(
+                    availableCoupons: coupons,
+                    selectedCode: _selectedPosCouponCode,
+                    grossAmount: _discountEligibleGross,
+                    onSelectCode: (nextCode) {
+                      setState(() => _selectedPosCouponCode = nextCode);
+                      _billRevision.value++;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_posCouponDiscount > 0) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Mã giảm giá (${_selectedPosCouponCode ?? ''}):',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      Text(
+                        '-${formatMoney(_posCouponDiscount)}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
                 ],
                 Row(
                   children: [
@@ -2875,7 +3152,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       MapEntry<String, String>('ALL', 'Tất cả'),
       MapEntry<String, String>('ACTIVE', 'Đang phục vụ'),
       MapEntry<String, String>('COMPLETED', 'Hoàn tất'),
-      MapEntry<String, String>('VOID', 'Đã hủy'),
+      MapEntry<String, String>('CANCELLED', 'Đã hủy'),
     ];
 
     return Container(
@@ -2973,7 +3250,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                                 ? null
                                 : () {
                                     setState(() {
-                                      _selectedTableId = tid;
+                                      _switchSelectedTable(tid);
                                       _compactTab = 0;
                                     });
                                     _billRevision.value++;
@@ -3316,71 +3593,6 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PosCartNoteDialog extends StatefulWidget {
-  final String itemName;
-  final String initialNote;
-
-  const _PosCartNoteDialog({
-    required this.itemName,
-    required this.initialNote,
-  });
-
-  @override
-  State<_PosCartNoteDialog> createState() => _PosCartNoteDialogState();
-}
-
-class _PosCartNoteDialogState extends State<_PosCartNoteDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialNote);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Ghi chú món: ${widget.itemName}'),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        maxLength: 200,
-        decoration: const InputDecoration(
-          hintText: 'VD: Ít đá, không hành, cay vừa...',
-          prefixIcon: Icon(Icons.edit_note_rounded),
-        ),
-        onSubmitted: (val) {
-          FocusScope.of(context).unfocus();
-          Navigator.pop(context, val.trim());
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            Navigator.pop(context);
-          },
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            Navigator.pop(context, _ctrl.text.trim());
-          },
-          child: const Text('Lưu ghi chú'),
-        ),
-      ],
     );
   }
 }

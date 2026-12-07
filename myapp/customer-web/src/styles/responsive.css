@@ -1,0 +1,180 @@
+/* === RESPONSIVE & MOBILE ERGONOMICS (DESKTOP / TABLET / MOBILE) === */
+
+.mobile-concierge-dock {
+  display: none;
+}
+
+/* Tablet Landscape & Compact Laptop (<= 1080px) */
+@media (max-width: 1080px) {
+  :root {
+    --header-h: 74px;
+    --section-py: clamp(3.75rem, 7vw, 5.5rem);
+  }
+}
+
+/* Tablet Portrait & Large Mobile (<= 820px) */
+@media (max-width: 820px) {
+  .mobile-concierge-dock {
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    z-index: 880;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0.45rem 0.4rem;
+    border-radius: 18px;
+    background: rgba(16, 13, 12, 0.94);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--gold-border-strong);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+  }
+
+  .mobile-dock-btn {
+    position: relative;
+    flex: 1;
+    min-height: 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.22rem;
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-radius: 12px;
+    transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+  }
+
+  .mobile-dock-btn:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-dock-btn.is-active {
+    color: var(--gold-200);
+  }
+
+  .mobile-dock-btn--primary {
+    background: linear-gradient(135deg, var(--gold-300), var(--gold-400));
+    color: #120e0c !important;
+    font-weight: 700;
+    margin-inline: 0.2rem;
+    box-shadow: 0 6px 18px rgba(200, 164, 107, 0.35);
+  }
+
+  .mobile-dock-badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
+    border-radius: 99px;
+    background: var(--gold-400);
+    color: #120e0c;
+    font-size: 0.62rem;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form focus by ensuring >= 16px input text */
+  .field-input,
+  .menu-search-box input {
+    font-size: 16px !important;
+  }
+
+  /* Ensure page bottom clears floating dock */
+  .app-shell {
+    padding-bottom: calc(4.8rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Keep Scroll-to-Top orb neatly above Mobile Concierge Dock */
+  .scroll-top-orb {
+    bottom: calc(5.6rem + env(safe-area-inset-bottom, 0px)) !important;
+    left: auto !important;
+    right: 1rem !important;
+    width: 42px !important;
+    height: 42px !important;
+  }
+
+  /* Gentler touch feedback on dish/event cards instead of desktop hover lift */
+  .dish-card:hover,
+  .event-card:hover,
+  .hero-spotlight-card:hover {
+    transform: none;
+  }
+
+  .hero-spotlight-card {
+    animation: none !important;
+  }
+}
+
+/* Compact Smartphones (360px – 640px) */
+@media (max-width: 640px) {
+  :root {
+    --header-h: 66px;
+    --container-pad: 1.1rem;
+    --fs-hero: clamp(2.25rem, 9.5vw, 3rem);
+    --fs-h1: clamp(1.95rem, 8vw, 2.55rem);
+    --fs-h2: clamp(1.65rem, 6.8vw, 2.15rem);
+  }
+
+  .brand-crest__name {
+    font-size: 1.22rem !important;
+  }
+
+  .brand-crest__sub {
+    display: none !important;
+  }
+
+  .menu-filter-sticky {
+    padding-block: 0.7rem !important;
+  }
+
+  .menu-subfilters {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .menu-subfilters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .lookbook-stage__frame {
+    aspect-ratio: 16 / 11 !important;
+  }
+
+  .lookbook-row {
+    padding: 1.05rem 0.5rem !important;
+  }
+
+  .lookbook-row__title-line {
+    flex-direction: column;
+    gap: 0.25rem !important;
+  }
+
+  .lookbook-row__title-line h3 {
+    font-size: 1.25rem !important;
+  }
+
+  .atelier-modal__body {
+    padding: 1.25rem 1.15rem 1.6rem !important;
+  }
+
+  .atelier-modal__footer {
+    padding-inline: 1.1rem !important;
+  }
+
+  .time-slots-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+}

@@ -15,6 +15,7 @@ import 'package:frontend/pages/login_page.dart';
 import 'package:frontend/pages/roles_page.dart';
 import 'package:frontend/pages/sale_layout_page.dart';
 import 'package:frontend/pages/store_settings_page.dart';
+import 'package:frontend/pages/void_reasons_page.dart';
 import 'package:frontend/shell/app_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -230,6 +231,7 @@ void main() {
             'StoreSettingsPage',
             StoreSettingsPage(),
           ),
+          const MapEntry<String, Widget>('VoidReasonsPage', VoidReasonsPage()),
           const MapEntry<String, Widget>('BackupPage', BackupPage()),
         ];
 
@@ -255,11 +257,11 @@ void main() {
           initialLocation: '/dashboard',
           routes: <RouteBase>[
             ShellRoute(
-              builder: (_, __, child) => AppShell(child: child),
+              builder: (_, _, child) => AppShell(child: child),
               routes: <RouteBase>[
                 GoRoute(
                   path: '/dashboard',
-                  builder: (_, __) => const DashboardPage(),
+                  builder: (_, _) => const DashboardPage(),
                 ),
               ],
             ),

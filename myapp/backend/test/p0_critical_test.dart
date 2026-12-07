@@ -70,6 +70,7 @@ Future<void> main() async {
   int? openedSessionId;
   bool closedExistingSession = false;
   final createdOrderIds = <int>[];
+  final pausedHappyHourIds = <int>[];
 
   try {
     print('=== BẮT ĐẦU BỘ KIỂM THỬ NHÓM 1A (P0 CRITICAL) ===');
@@ -230,6 +231,22 @@ Future<void> main() async {
     );
     openedSessionId = int.tryParse('${openSessionRes.body['id']}');
 
+    // Cô lập ảnh hưởng của Giờ vàng toàn cục đang bật trong cửa hàng khi đo lường VAT thuần (BUG-19)
+    final activeHhRows = await db.query(
+      'SELECT happy_hour_id FROM happy_hours WHERE deleted_at IS NULL AND COALESCE(is_active, TRUE) = TRUE',
+    );
+    for (final row in activeHhRows) {
+      final hid = int.tryParse('${row['happy_hour_id']}');
+      if (hid != null) pausedHappyHourIds.add(hid);
+    }
+    if (pausedHappyHourIds.isNotEmpty) {
+      final ph = pausedHappyHourIds.map((_) => '?').join(',');
+      await db.query(
+        'UPDATE happy_hours SET is_active = FALSE WHERE happy_hour_id IN ($ph)',
+        pausedHappyHourIds,
+      );
+    }
+
     // 6. Kiểm thử CRIT-03: POST /orders gắn đúng mã POS-..., đúng cashier_id và tính đủ VAT
     final posOrder1 = await _req(
       http,
@@ -376,6 +393,13 @@ Future<void> main() async {
           await db.query(
             'DELETE FROM tax_rates WHERE tax_rate_id = ?',
             <Object?>[testTaxId],
+          );
+        }
+        if (pausedHappyHourIds.isNotEmpty) {
+          final ph = pausedHappyHourIds.map((_) => '?').join(',');
+          await db.query(
+            'UPDATE happy_hours SET is_active = TRUE WHERE happy_hour_id IN ($ph)',
+            pausedHappyHourIds,
           );
         }
         if (closedExistingSession) {

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api.dart';
 import 'package:frontend/core/app_theme.dart';
+import 'package:frontend/core/format.dart';
+import 'package:frontend/core/local_image_picker.dart';
 import 'package:frontend/core/menu.dart';
 import 'package:frontend/pages/backup_page.dart';
 import 'package:frontend/pages/crud_page.dart';
@@ -15,6 +17,7 @@ import 'package:frontend/pages/login_page.dart';
 import 'package:frontend/pages/roles_page.dart';
 import 'package:frontend/pages/sale_layout_page.dart';
 import 'package:frontend/pages/store_settings_page.dart';
+import 'package:frontend/pages/void_reasons_page.dart';
 import 'package:frontend/shell/app_shell.dart';
 import 'package:frontend/widgets/common/app_ui.dart';
 import 'package:go_router/go_router.dart';
@@ -1283,6 +1286,831 @@ void main() {
         find.textContaining('Mã đơn này thuộc về khách hàng khác'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Mặt hàng: nút Chọn ảnh từ máy tải ảnh lên /uploads/image và tự điền đường dẫn hiển thị cho khách',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(390, 844));
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'staff-jwt',
+        'role': 'ADMIN',
+      });
+
+      final oneByOnePng = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      );
+      LocalImagePicker.debugMockPicker = () async => PickedLocalImage(
+            filename: 'tao_do_tuoi.png',
+            bytes: oneByOnePng,
+          );
+      addTearDown(() => LocalImagePicker.debugMockPicker = null);
+
+      String? uploadedFilename;
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/uploads/image') && req.method == 'POST') {
+          final payload = jsonDecode(req.body) as Map<String, dynamic>;
+          uploadedFilename = '${payload['filename']}';
+          return http.Response(
+            jsonEncode(<String, String>{
+              'url': '/public/uploads/dish_local_999.png',
+            }),
+            201,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{'id': 2, 'category_name': 'Táo'},
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/products')) {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 2,
+                'product_name': 'Táo đỏ',
+                'category_id': 2,
+                'price': 10000,
+                'cost_price': 9000,
+                'stock_quantity': 5,
+                'image_url': '',
+              },
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      final productsItem = menu
+          .expand((g) => g.items)
+          .firstWhere((item) => item.path == '/products');
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(productsItem)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Thêm mới').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chọn ảnh từ máy'), findsOneWidget);
+      await tester.tap(find.text('Chọn ảnh từ máy'));
+      await tester.pumpAndSettle();
+
+      expect(uploadedFilename, 'tao_do_tuoi.png');
+      expect(find.text('Đã tải ảnh từ máy lên thành công!'), findsOneWidget);
+      expect(find.text('/public/uploads/dish_local_999.png'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phân cấp Nhóm cha - Nhóm con: không cho chọn Nhóm cha đã có nhóm con làm nhóm món trực tiếp, và trang Khách lọc gộp nhóm con khi bấm Nhóm cha',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1280, 820));
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'staff-jwt',
+        'role': 'ADMIN',
+      });
+
+      final mockCategories = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 4,
+          'category_id': 4,
+          'category_name': 'Trái cây',
+          'parent_id': null,
+          'food_type': 'FOOD',
+        },
+        <String, dynamic>{
+          'id': 5,
+          'category_id': 5,
+          'category_name': 'bơ',
+          'parent_id': 4,
+          'food_type': 'FOOD',
+        },
+        <String, dynamic>{
+          'id': 2,
+          'category_id': 2,
+          'category_name': 'Táo',
+          'parent_id': null,
+          'food_type': 'FOOD',
+        },
+      ];
+
+      final mockProducts = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 4,
+          'product_id': 4,
+          'product_name': 'Bơ sáp Đà Lạt',
+          'category_id': 5,
+          'parent_category_id': 4,
+          'category_name': 'Trái cây › bơ',
+          'price': 20000,
+          'cost_price': 12000,
+          'stock_quantity': 9,
+          'tax_percent': 0,
+        },
+      ];
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(mockCategories),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/products')) {
+          return http.Response(
+            jsonEncode(mockProducts),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': mockCategories,
+              'products': mockProducts,
+              'item_notes': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <dynamic>[],
+              'tables': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      // 1. Kiểm tra hộp thoại Mặt hàng -> ô Nhóm món khóa Nhóm cha "Trái cây", chỉ cho chọn nhóm con "bơ" hoặc "Táo"
+      final productsItem = menu
+          .expand((g) => g.items)
+          .firstWhere((item) => item.path == '/products');
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(productsItem)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Thêm mới').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButtonFormField<int?>));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nhóm cha'), findsWidgets);
+      final parentMenuItem = tester.widget<DropdownMenuItem<int?>>(
+        find.byWidgetPredicate(
+          (w) => w is DropdownMenuItem<int?> && w.value == -4,
+        ),
+      );
+      expect(parentMenuItem.enabled, isFalse);
+
+      // Bấm chọn nhóm con "bơ (Trái cây)" -> hiển thị breadcrumb "Trái cây › bơ"
+      await tester.tap(find.textContaining('bơ  (Trái cây)').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Trái cây › bơ'), findsWidgets);
+
+      Navigator.of(tester.element(find.text('Hủy'))).pop();
+      await tester.pumpAndSettle();
+
+      // 2. Kiểm tra trang Khách hàng -> bấm "Trái cây" hiện đầy đủ món thuộc nhóm con "bơ" và hiện chip lọc nhóm con
+      await tester.pumpWidget(_wrapWithMaterial(const CustomerHomePage()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Trái cây'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bơ sáp Đà Lạt'), findsOneWidget);
+      expect(find.text('Tất cả Trái cây'), findsOneWidget);
+      expect(find.text('bơ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Mã giảm giá: hiển thị mã ưu đãi sẵn có trong giỏ hàng, bấm chọn tự trừ tiền và gửi coupon_code lên máy chủ',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1280, 820));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+
+      String? sentCouponCode;
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 2, 'category_name': 'Táo'},
+              ],
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 2,
+                  'product_id': 2,
+                  'product_name': 'Táo đỏ',
+                  'category_id': 2,
+                  'category_name': 'Táo',
+                  'price': 10000,
+                  'stock_quantity': 10,
+                  'tax_percent': 8,
+                },
+              ],
+              'item_notes': <dynamic>[],
+              'coupons': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'coupon_id': 1,
+                  'code': '3',
+                  'discount_type': 'AMOUNT',
+                  'discount_value': 5000,
+                  'min_order': 0,
+                  'end_date': '2030-12-31',
+                  'is_active': true,
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 1, 'area_name': 'Sảnh'},
+              ],
+              'tables': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'table_id': 1,
+                  'area_id': 1,
+                  'table_name': '1',
+                  'status': 'AVAILABLE',
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/orders') && req.method == 'POST') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          sentCouponCode = '${body['coupon_code'] ?? ''}';
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'id': 88,
+              'order_id': 88,
+              'order_code': 'KH-8800',
+              'client_token': 'ct_test_coupon_12345',
+              'order': <String, dynamic>{
+                'order_id': 88,
+                'order_code': 'KH-8800',
+                'total_amount': 16600,
+                'discount_amount': 5000,
+                'items': <Map<String, dynamic>>[
+                  <String, dynamic>{'product_name': 'Táo đỏ', 'quantity': 2},
+                ],
+              },
+            }),
+            201,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '{}',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      await tester.pumpWidget(_wrapWithMaterial(const CustomerHomePage()));
+      await tester.pumpAndSettle();
+
+      // Thêm 2 phần Táo đỏ (20.000đ + 1.600đ VAT = 21.600đ)
+      await tester.tap(find.text('Thêm'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pumpAndSettle();
+      expect(find.text(formatMoney(21600)), findsWidgets);
+
+      // Thấy chip gợi ý nhanh "Mã 3 (-5.000 đ)" ngay trong giỏ hàng -> chạm chọn
+      final chipLabel = 'Mã 3 (-${formatMoney(5000)})';
+      expect(find.text(chipLabel), findsOneWidget);
+      await tester.tap(find.text(chipLabel));
+      await tester.pumpAndSettle();
+
+      // Tổng cộng tự động trừ 5.000đ còn 16.600đ
+      expect(find.text('-${formatMoney(5000)}'), findsOneWidget);
+      expect(find.text(formatMoney(16600)), findsOneWidget);
+
+      // Chọn bàn 1 và gửi đơn -> gửi kèm coupon_code = "3"
+      await tester.tap(find.text('Chọn bàn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bàn 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Gửi yêu cầu gọi món'));
+      await tester.pumpAndSettle();
+
+      expect(sentCouponCode, '3');
+      expect(find.text('Đã giảm ${formatMoney(5000)}'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Giờ vàng (Happy Hour): tự động hiện băng rôn ưu đãi, gạch ngang giá gốc và tính giá đã giảm trong giỏ hàng',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1280, 820));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': <Map<String, dynamic>>[
+                <String, dynamic>{'id': 2, 'category_name': 'Táo'},
+              ],
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 2,
+                  'product_id': 2,
+                  'product_name': 'Táo đỏ',
+                  'category_id': 2,
+                  'category_name': 'Táo',
+                  'original_price': 10000,
+                  'price': 9000,
+                  'happy_hour_percent': 10,
+                  'happy_hour_name': 'Ưu đãi chiều',
+                  'stock_quantity': 10,
+                  'tax_percent': 8,
+                },
+              ],
+              'item_notes': <dynamic>[],
+              'coupons': <dynamic>[],
+              'active_happy_hour': <String, dynamic>{
+                'id': 1,
+                'name': 'Ưu đãi chiều',
+                'start_label': '14:00',
+                'end_label': '18:00',
+                'discount_percent': 10,
+                'status': 'ACTIVE',
+              },
+              'today_happy_hours': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <dynamic>[],
+              'tables': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '{}',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      await tester.pumpWidget(_wrapWithMaterial(const CustomerHomePage()));
+      await tester.pumpAndSettle();
+
+      // Thấy băng rôn Giờ vàng, nhãn -10% Giờ vàng, giá mới 9.000đ và giá gốc 10.000đ gạch ngang
+      expect(
+        find.text('GIỜ VÀNG ĐANG DIỄN RA: Ưu đãi chiều • Giảm -10%'),
+        findsOneWidget,
+      );
+      expect(find.text('-10% Giờ vàng'), findsOneWidget);
+      expect(find.text(formatMoney(9000)), findsOneWidget);
+      expect(find.text(formatMoney(10000)), findsOneWidget);
+
+      // Thêm vào giỏ -> Tổng cộng tính đúng theo giá Giờ vàng (9.000đ + 8% VAT = 9.720đ)
+      await tester.tap(find.text('Thêm'));
+      await tester.pumpAndSettle();
+      expect(find.text(formatMoney(9720)), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Ghi chú món ăn: gợi ý mẫu nhanh F&B khi tạo mới, tự lọc đúng theo Đồ ăn / Đồ uống và chọn gộp nhiều khẩu vị',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1280, 820));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+
+      Map<String, dynamic>? createdNoteBody;
+      final mockCategories = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'category_id': 1,
+          'category_name': 'Món nước',
+          'food_type': 'FOOD',
+        },
+        <String, dynamic>{
+          'id': 2,
+          'category_id': 2,
+          'category_name': 'Trà sữa',
+          'food_type': 'DRINK',
+        },
+      ];
+      final mockItemNotes = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'content': 'Ít đá',
+          'apply_to': 'DRINK',
+          'category_id': null,
+          'is_active': true,
+        },
+        <String, dynamic>{
+          'id': 2,
+          'content': 'Ít cay',
+          'apply_to': 'FOOD',
+          'category_id': null,
+          'is_active': true,
+        },
+        <String, dynamic>{
+          'id': 3,
+          'content': 'Không hành',
+          'apply_to': 'FOOD',
+          'category_id': 1,
+          'is_active': true,
+        },
+        <String, dynamic>{
+          'id': 4,
+          'content': 'Mang lên trước',
+          'apply_to': 'ALL',
+          'category_id': null,
+          'is_active': true,
+        },
+      ];
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(mockCategories),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/item-notes') && req.method == 'GET') {
+          return http.Response(
+            jsonEncode(mockItemNotes),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/item-notes') && req.method == 'POST') {
+          createdNoteBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode(<String, dynamic>{'id': 5, ...createdNoteBody!}),
+            201,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/store')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'store_name': 'Restaurant POS'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/menu')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'categories': mockCategories,
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 10,
+                  'product_id': 10,
+                  'product_name': 'Phở bò tái',
+                  'category_id': 1,
+                  'category_name': 'Món nước',
+                  'food_type': 'FOOD',
+                  'price': 55000,
+                  'stock_quantity': 12,
+                  'tax_percent': 0,
+                },
+              ],
+              'item_notes': mockItemNotes,
+              'coupons': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/public/tables')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'areas': <dynamic>[],
+              'tables': <dynamic>[],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      // 1. Trang Quản trị Ghi chú món ăn: bấm mẫu nhanh "Ít đá" tự điền nội dung và chọn "Chỉ Đồ uống" (DRINK)
+      final itemNotesMenu = menu
+          .expand((g) => g.items)
+          .firstWhere((item) => item.path == '/item-notes');
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(itemNotesMenu)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Thêm mới').first);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Chạm chọn nhanh mẫu ghi chú phổ biến:'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Ít đá'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      expect(createdNoteBody, isNotNull);
+      expect(createdNoteBody!['content'], 'Ít đá');
+      expect(createdNoteBody!['apply_to'], 'DRINK');
+
+      // 2. Trang Khách hàng: gọi "Phở bò tái" (Đồ ăn) -> chỉ hiện ghi chú Đồ ăn / Tất cả (ẩn "Ít đá"), chọn gộp 2 chip
+      await tester.pumpWidget(_wrapWithMaterial(const CustomerHomePage()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Thêm'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ghi chú riêng cho món'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ghi chú món: Phở bò tái'), findsOneWidget);
+      expect(find.text('Ít đá'), findsNothing);
+      expect(find.text('Ít cay'), findsOneWidget);
+      expect(find.text('Không hành'), findsOneWidget);
+      expect(find.text('Mang lên trước'), findsOneWidget);
+
+      await tester.tap(find.text('Ít cay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Không hành'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lưu ghi chú'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ghi chú: Ít cay, Không hành'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Lý do xóa/trả: không có nút Thêm mới, hiện mục đã xóa kèm lý do, hỗ trợ Hoàn lại và Xóa luôn kèm kiểm tra liên kết (Xóa / Hủy)',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1280, 820));
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'admin-jwt',
+        'role': 'ADMIN',
+        'name': 'Quản trị viên',
+      });
+
+      final trashList = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'trash_id': 1,
+          'entity_path': 'products',
+          'entity_label': 'Mặt hàng',
+          'entity_id': 2,
+          'record_title': 'Táo đỏ',
+          'reason': 'Ngưng kinh doanh món này',
+          'deleted_by_name': 'Quản trị viên',
+          'details_summary': 'Giá bán: 10000 đ',
+          'deleted_at': '2026-12-05T09:30:00Z',
+        },
+        <String, dynamic>{
+          'id': 2,
+          'trash_id': 2,
+          'entity_path': 'item-notes',
+          'entity_label': 'Ghi chú món ăn',
+          'entity_id': 5,
+          'record_title': 'Ít đá',
+          'reason': 'Nhập nhầm thông tin',
+          'deleted_by_name': 'Quản trị viên',
+          'details_summary': null,
+          'deleted_at': '2026-12-05T09:35:00Z',
+        },
+      ];
+
+      int? restoredTrashId;
+      int? permanentlyDeletedTrashId;
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/void-reasons') && req.method == 'GET') {
+          return http.Response(
+            jsonEncode(trashList),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/void-reasons/2/restore') && req.method == 'POST') {
+          restoredTrashId = 2;
+          trashList.removeWhere((e) => e['trash_id'] == 2);
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'message': 'Đã hoàn lại Ghi chú món ăn "Ít đá" thành công',
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/void-reasons/1/relations') && req.method == 'GET') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'trash_id': 1,
+              'relations': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'label': 'Thuộc nhóm hàng: Trái cây › Táo',
+                  'count': 1,
+                },
+                <String, dynamic>{
+                  'label': 'Đã xuất hiện trong 2 đơn hàng (tổng 3 phần)',
+                  'count': 2,
+                  'samples': 'KH-2120, KH-9927',
+                  'impact':
+                      'Tên món và doanh thu trên hóa đơn cũ vẫn được giữ nguyên an toàn.',
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/void-reasons/1') && req.method == 'DELETE') {
+          permanentlyDeletedTrashId = 1;
+          trashList.removeWhere((e) => e['trash_id'] == 1);
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'message': 'Đã xóa vĩnh viễn Mặt hàng "Táo đỏ"',
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      await tester.pumpWidget(_wrapWithMaterial(const VoidReasonsPage()));
+      await tester.pumpAndSettle();
+
+      // 1. Không có nút "Thêm mới"
+      expect(find.text('Thêm mới'), findsNothing);
+      expect(find.text('Táo đỏ'), findsOneWidget);
+      expect(find.text('Ngưng kinh doanh món này'), findsOneWidget);
+      expect(find.text('Ít đá'), findsOneWidget);
+      expect(find.text('Hoàn lại'), findsNWidgets(2));
+      expect(find.text('Xóa luôn'), findsNWidgets(2));
+
+      // 2. Bấm "Hoàn lại" cho mục thứ 2 ("Ít đá") -> khôi phục và biến mất khỏi thùng rác
+      await tester.tap(find.text('Hoàn lại').last);
+      await tester.pumpAndSettle();
+      expect(restoredTrashId, 2);
+      expect(find.text('Ít đá'), findsNothing);
+
+      // 3. Bấm "Xóa luôn" cho mục "Táo đỏ" -> hiện hộp thoại thông báo liên kết với cái gì + nút "Hủy" và "Xóa"
+      await tester.tap(find.text('Xóa luôn').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Xác nhận xóa luôn'), findsOneWidget);
+      expect(find.text('• Thuộc nhóm hàng: Trái cây › Táo'), findsOneWidget);
+      expect(
+        find.text('• Đã xuất hiện trong 2 đơn hàng (tổng 3 phần)'),
+        findsOneWidget,
+      );
+      expect(find.text('Ví dụ: KH-2120, KH-9927'), findsOneWidget);
+      expect(find.text('Hủy'), findsOneWidget);
+      expect(find.text('Xóa'), findsOneWidget);
+
+      // Bấm "Hủy" -> đóng hộp thoại, chưa xóa
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      expect(permanentlyDeletedTrashId, isNull);
+      expect(find.text('Táo đỏ'), findsOneWidget);
+
+      // Mở lại "Xóa luôn" và bấm "Xóa" -> xóa vĩnh viễn thành công
+      await tester.tap(find.text('Xóa luôn').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+
+      expect(permanentlyDeletedTrashId, 1);
+      expect(find.text('Táo đỏ'), findsNothing);
+      expect(find.text('Chưa có mục nào bị xóa'), findsOneWidget);
+      expect(find.text('Thêm mới'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Điện thoại (375x667): hộp thoại Thêm Ghi chú món ăn luôn tải đủ 4 trường (kể cả khi Hot Reload) và vuốt kéo xuống mượt mà',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(375, 667));
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'admin-jwt',
+        'role': 'ADMIN',
+      });
+
+      // Giả lập trường hợp máy ảo giữ instance MenuItem cũ trước khi Hot Reload
+      const staleItemNotesMenu = MenuItem(
+        'Ghi chú món ăn',
+        '/item-notes',
+        '/item-notes',
+        Icons.sticky_note_2_outlined,
+        <Col>[idCol, Col('content', 'Nội dung')],
+      );
+
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(staleItemNotesMenu)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Thêm mới').first);
+      await tester.pumpAndSettle();
+
+      // Vẫn tự động nhận đủ cấu hình mới nhất từ menu.dart (đổi từ "Nội dung" sang "Nội dung ghi chú" + đủ 4 trường)
+      expect(find.text('Nội dung ghi chú'), findsWidgets);
+      expect(find.text('Áp dụng cho'), findsWidgets);
+
+      // Vuốt kéo từ ngay vùng thẻ gợi ý lên trên để cuộn xuống cuối hộp thoại trên màn hình nhỏ 375x667
+      await tester.drag(find.text('Ít đá'), const Offset(0, -240));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nhóm hàng riêng'), findsOneWidget);
+      expect(find.text('Trạng thái'), findsOneWidget);
+      expect(find.text('Đang sử dụng'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

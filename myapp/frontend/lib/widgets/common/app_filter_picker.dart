@@ -112,7 +112,7 @@ class AppFilterPicker<T> extends StatelessWidget {
                       horizontal: AppSpacing.md - 4,
                     ),
                     itemCount: options.length,
-                    separatorBuilder: (_, __) =>
+                    separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.xxs),
                     itemBuilder: (_, idx) {
                       final opt = options[idx];

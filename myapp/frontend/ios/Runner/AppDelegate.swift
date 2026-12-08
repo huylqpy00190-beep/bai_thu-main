@@ -32,6 +32,18 @@ import UIKit
         }
         if call.method == "pickImage" {
           self.presentPhotoPicker(result: result)
+        } else if call.method == "openExternalUrl" {
+          if let args = call.arguments as? [String: Any],
+             let rawUrl = args["url"] as? String,
+             let url = URL(string: rawUrl) {
+            DispatchQueue.main.async {
+              UIApplication.shared.open(url, options: [:]) { ok in
+                result(ok)
+              }
+            }
+          } else {
+            result(false)
+          }
         } else {
           result(FlutterMethodNotImplemented)
         }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 import '../core/category_tree.dart';
 import '../core/coupon_helper.dart';
@@ -44,14 +45,31 @@ class _PosCartLine {
 }
 
 class SaleLayoutPage extends StatelessWidget {
-  const SaleLayoutPage({super.key});
+  final int? initialAreaId;
+  final int? initialTableId;
+
+  const SaleLayoutPage({
+    super.key,
+    this.initialAreaId,
+    this.initialTableId,
+  });
 
   @override
-  Widget build(BuildContext context) => const SaleLayoutView();
+  Widget build(BuildContext context) => SaleLayoutView(
+        initialAreaId: initialAreaId,
+        initialTableId: initialTableId,
+      );
 }
 
 class SaleLayoutView extends StatefulWidget {
-  const SaleLayoutView({super.key});
+  final int? initialAreaId;
+  final int? initialTableId;
+
+  const SaleLayoutView({
+    super.key,
+    this.initialAreaId,
+    this.initialTableId,
+  });
 
   @override
   State<SaleLayoutView> createState() => _SaleLayoutViewState();
@@ -117,6 +135,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
 
   int page = 1;
   bool loading = true;
+  final ScrollController _tablesScrollCtrl = ScrollController();
   bool saving = false;
   bool _submittingPos = false;
   bool _pollingInFlight = false;
@@ -138,6 +157,13 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialAreaId != null && widget.initialAreaId! > 0) {
+      _selectedAreaId = widget.initialAreaId;
+    }
+    if (widget.initialTableId != null && widget.initialTableId! > 0) {
+      _selectedTableId = widget.initialTableId;
+      _compactTab = 1;
+    }
     _orderNoteController.addListener(() {
       if (!_syncingNoteController) {
         _currentDraft.note = _orderNoteController.text;
@@ -149,11 +175,35 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
   }
 
   @override
+  void didUpdateWidget(covariant SaleLayoutView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    bool changed = false;
+    if (widget.initialAreaId != null &&
+        widget.initialAreaId! > 0 &&
+        widget.initialAreaId != oldWidget.initialAreaId) {
+      _selectedAreaId = widget.initialAreaId;
+      changed = true;
+    }
+    if (widget.initialTableId != null &&
+        widget.initialTableId! > 0 &&
+        widget.initialTableId != oldWidget.initialTableId) {
+      _switchSelectedTable(widget.initialTableId);
+      _compactTab = 1;
+      changed = true;
+    }
+    if (changed) {
+      setState(() {});
+      _billRevision.value++;
+    }
+  }
+
+  @override
   void dispose() {
     _pollTimer?.cancel();
     _realtimeSub?.cancel();
     _searchController.dispose();
     _orderNoteController.dispose();
+    _tablesScrollCtrl.dispose();
     _billRevision.dispose();
     super.dispose();
   }
@@ -325,74 +375,118 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     final code = '${order['order_code'] ?? ''}';
     final total = formatMoney(order['total_amount']);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 6),
-        backgroundColor: AppColors.navyDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(10),
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+          backgroundColor: AppColors.navyDark,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          content: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
-              child: const Icon(
-                Icons.notifications_active_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Đơn khách mới tại $tableName!',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: Colors.white,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Đơn khách mới tại $tableName!',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Mã $code • Tổng $total',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFFE2E8F0),
+                    Text(
+                      'Mã $code • Tổng $total',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFE2E8F0),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              if (tableId != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: () {
+                    messenger.hideCurrentSnackBar();
+                    if (!mounted) return;
+                    setState(() {
+                      _switchSelectedTable(tableId);
+                      _layoutEditMode = false;
+                      _compactTab = 1;
+                    });
+                    _billRevision.value++;
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFF9DBA1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Mở bàn ngay',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+              IconButton(
+                tooltip: 'Đóng thông báo',
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 17,
+                  color: Colors.white70,
+                ),
+                onPressed: messenger.hideCurrentSnackBar,
+              ),
+            ],
+          ),
         ),
-        action: tableId == null
-            ? null
-            : SnackBarAction(
-                label: 'Mở bàn ngay',
-                textColor: const Color(0xFFF9DBA1),
-                onPressed: () {
-                  if (!mounted) return;
-                  setState(() {
-                    _switchSelectedTable(tableId);
-                    _layoutEditMode = false;
-                  });
-                  _billRevision.value++;
-                },
-              ),
-      ),
-    );
+      );
   }
 
   void _ensureDefaultTableSelected() {
     if (_selectedTableId != null &&
         tables.any((t) => _tableIdOf(t) == _selectedTableId)) {
       return;
+    }
+    if (_selectedAreaId != null) {
+      final inArea = tables
+          .where(
+            (t) =>
+                int.tryParse('${t['area_id'] ?? ''}') == _selectedAreaId &&
+                '${t['status'] ?? ''}'.toUpperCase() != 'DISABLED',
+          )
+          .toList();
+      if (inArea.isNotEmpty) {
+        _switchSelectedTable(_tableIdOf(inArea.first));
+        return;
+      }
     }
     if (tables.isNotEmpty) {
       _switchSelectedTable(_tableIdOf(tables.first));
@@ -759,16 +853,32 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     }
     final tableId = _tableIdOf(table);
     final activeOrders = _ordersForTable(tableId);
+    final hasSavedItemsOrAmount =
+        _savedOrdersTotalForTable(tableId) > 0 ||
+        activeOrders.any(
+          (o) => ((o['items'] as List?)?.isNotEmpty ?? false),
+        );
 
-    if (_posCart.isEmpty && activeOrders.isEmpty) {
+    if (_posCart.isEmpty && !hasSavedItemsOrAmount) {
       final currentStatus = '${table['status'] ?? ''}'.toUpperCase();
-      if (currentStatus != 'AVAILABLE') {
+      if (currentStatus != 'AVAILABLE' || activeOrders.isNotEmpty) {
         final release = await confirmAction(
           context,
-          title: 'Giải phóng ${table['table_name']}?',
-          message:
-              'Bàn này chưa có hóa đơn món ăn nào đang mở. Bạn có muốn chuyển bàn về trạng thái Bàn trống không?',
-          confirmLabel: 'Chuyển về Bàn trống',
+          title: tr(
+            '${td(table['table_name'])} freigeben?',
+            'Release ${td(table['table_name'])}?',
+            'Giải phóng ${table['table_name']}?',
+          ),
+          message: tr(
+            'Für diesen Tisch wurden noch keine Speisen bestellt. Möchten Sie den Tisch wieder als Frei markieren?',
+            'No dishes have been ordered for this table yet. Would you like to mark this table as Available?',
+            'Bàn này chưa có món ăn nào trong hóa đơn. Bạn có muốn chuyển bàn về trạng thái Bàn trống không?',
+          ),
+          confirmLabel: tr(
+            'Als Frei markieren',
+            'Mark Available',
+            'Chuyển về Bàn trống',
+          ),
           icon: Icons.cleaning_services_rounded,
         );
         if (release) {
@@ -776,7 +886,14 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
           if (closeSheet && mounted) Navigator.of(context).pop();
         }
       } else {
-        _notify('Bàn chưa có món ăn nào để thanh toán.', isError: true);
+        _notify(
+          tr(
+            'Noch keine Speisen zum Bezahlen an diesem Tisch.',
+            'No dishes on this table to check out yet.',
+            'Bàn chưa có món ăn nào để thanh toán.',
+          ),
+          isError: true,
+        );
       }
       return;
     }
@@ -1367,7 +1484,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       return (
         color: AppTheme.waitingCustomer,
         bg: AppTheme.waitingCustomerBg,
-        label: 'Đơn khách mới!',
+        label: tr('Neue Gästebestellung!', 'New Guest Order!', 'Đơn khách mới!'),
         icon: Icons.notifications_active_rounded,
       );
     }
@@ -1377,28 +1494,28 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
         return (
           color: AppTheme.tableOccupied,
           bg: AppTheme.dangerBg,
-          label: 'Đang có khách',
+          label: tr('Besetzt', 'Occupied', 'Đang có khách'),
           icon: Icons.restaurant_rounded,
         );
       case 'RESERVED':
         return (
           color: AppTheme.tableReserved,
           bg: AppTheme.tableReservedBg,
-          label: 'Đã đặt trước',
+          label: tr('Reserviert', 'Reserved', 'Đã đặt trước'),
           icon: Icons.event_seat_rounded,
         );
       case 'DISABLED':
         return (
           color: AppTheme.textMuted,
           bg: AppTheme.surfaceAlt,
-          label: 'Tạm ngưng',
+          label: tr('Pausiert', 'Paused', 'Tạm ngưng'),
           icon: Icons.block_rounded,
         );
       default:
         return (
           color: AppTheme.tableAvailable,
           bg: AppTheme.successBg,
-          label: 'Bàn trống',
+          label: tr('Frei', 'Available', 'Bàn trống'),
           icon: Icons.check_circle_outline_rounded,
         );
     }
@@ -1448,11 +1565,15 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 1080;
+        final isWide = constraints.maxWidth >= 960;
+        final billPanelWidth = constraints.maxWidth >= 1220 ? 404.0 : 352.0;
 
         return Column(
           children: [
-            _buildTopControlBar(constraints.maxWidth < 720),
+            _buildTopControlBar(
+              isSmall: constraints.maxWidth < 720,
+              isWide: isWide,
+            ),
             if (saving || _submittingPos) const LinearProgressIndicator(),
             Expanded(
               child: _layoutEditMode
@@ -1462,16 +1583,12 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(
-                              child: Column(
-                                children: [
-                                  _buildTableMapSection(compactHeight: true),
-                                  const Divider(height: 1),
-                                  Expanded(child: _buildMenuPickerSection()),
-                                ],
-                              ),
+                              child: _compactTab == 1
+                                  ? _buildMenuPickerSection(showTableBar: true)
+                                  : _buildTableMapSection(),
                             ),
                             Container(
-                              width: 404,
+                              width: billPanelWidth,
                               margin: const EdgeInsets.fromLTRB(6, 12, 14, 14),
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
@@ -1545,9 +1662,11 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                             const Divider(height: 1),
                             Expanded(
                               child: _compactTab == 0
-                                  ? _buildTableMapSection(compactHeight: false)
+                                  ? _buildTableMapSection()
                                   : _compactTab == 1
-                                      ? _buildMenuPickerSection()
+                                      ? _buildMenuPickerSection(
+                                          showTableBar: true,
+                                        )
                                       : _buildRecentOrdersSection(),
                             ),
                             if (!keyboardOpen) _buildCompactBottomBillBar(),
@@ -1560,10 +1679,20 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     );
   }
 
-  Widget _buildTopControlBar(bool isSmall) {
+  Widget _buildTopControlBar({
+    required bool isSmall,
+    required bool isWide,
+  }) {
     final newCustomerCount = tables
         .where((t) => _tableHasNewCustomerOrder(_tableIdOf(t)))
         .length;
+    final activeTableCount = tables
+        .where((t) => '${t['status'] ?? ''}'.toUpperCase() != 'DISABLED')
+        .length;
+    final activeDishCount = products.where((p) {
+      final available = p['is_available'];
+      return !(available == false || available == 0 || '$available' == '0');
+    }).length;
 
     if (isSmall) {
       return Container(
@@ -1695,23 +1824,110 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment<bool>(
-                    value: false,
-                    icon: Icon(Icons.point_of_sale_rounded, size: 18),
-                    label: Text('Bán hàng POS'),
+              if (isWide)
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment<String>(
+                      value: 'TABLES',
+                      icon: const Icon(
+                        Icons.table_restaurant_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        tr(
+                          'Tische ($activeTableCount)',
+                          'Tables ($activeTableCount)',
+                          'Bàn ($activeTableCount)',
+                        ),
+                      ),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'MENU',
+                      icon: const Icon(
+                        Icons.restaurant_menu_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        tr(
+                          'Speisen ($activeDishCount)',
+                          'Menu ($activeDishCount)',
+                          'Món ($activeDishCount)',
+                        ),
+                      ),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'LAYOUT',
+                      icon: const Icon(
+                        Icons.dashboard_customize_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        tr(
+                          'Schnelltasten',
+                          'Quick Buttons',
+                          'Bố trí nút bán',
+                        ),
+                      ),
+                    ),
+                  ],
+                  selected: <String>{
+                    _layoutEditMode
+                        ? 'LAYOUT'
+                        : (_compactTab == 1 ? 'MENU' : 'TABLES'),
+                  },
+                  onSelectionChanged: (s) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    setState(() {
+                      final mode = s.first;
+                      if (mode == 'LAYOUT') {
+                        _layoutEditMode = true;
+                      } else if (mode == 'MENU') {
+                        _layoutEditMode = false;
+                        _compactTab = 1;
+                      } else {
+                        _layoutEditMode = false;
+                        _compactTab = 0;
+                      }
+                    });
+                  },
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      setState(() => _layoutEditMode = !_layoutEditMode),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor:
+                        _layoutEditMode ? AppColors.primarySoft : null,
+                    side: BorderSide(
+                      color: _layoutEditMode
+                          ? AppColors.primary
+                          : AppColors.border,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    minimumSize: const Size(0, 38),
                   ),
-                  ButtonSegment<bool>(
-                    value: true,
-                    icon: Icon(Icons.dashboard_customize_outlined, size: 18),
-                    label: Text('Bố trí nút bán'),
+                  icon: Icon(
+                    _layoutEditMode
+                        ? Icons.table_restaurant_rounded
+                        : Icons.dashboard_customize_outlined,
+                    size: 18,
+                    color: _layoutEditMode
+                        ? AppColors.primaryDark
+                        : AppColors.textPrimary,
                   ),
-                ],
-                selected: <bool>{_layoutEditMode},
-                onSelectionChanged: (s) =>
-                    setState(() => _layoutEditMode = s.first),
-              ),
+                  label: Text(
+                    _layoutEditMode ? 'Quay lại Bàn & Món' : 'Bố trí nút bán',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _layoutEditMode
+                          ? AppColors.primaryDark
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
               if (newCustomerCount > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1775,8 +1991,8 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                     const SizedBox(width: 6),
                     Text(
                       _isWsConnected
-                          ? 'Trực tuyến • ${_formatSyncTime(_lastSyncAt)}'
-                          : 'Tự động 5s • ${_formatSyncTime(_lastSyncAt)}',
+                          ? '${tr('Live', 'Live', 'Trực tuyến')} • ${_formatSyncTime(_lastSyncAt)}'
+                          : '${tr('Auto 5s', 'Auto 5s', 'Tự động 5s')} • ${_formatSyncTime(_lastSyncAt)}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -1796,7 +2012,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                   minimumSize: const Size(0, 38),
                 ),
                 icon: const Icon(Icons.refresh_rounded, size: 17),
-                label: const Text('Làm mới'),
+                label: Text(td('Làm mới')),
               ),
             ],
           ),
@@ -1805,7 +2021,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     );
   }
 
-  Widget _buildTableMapSection({required bool compactHeight}) {
+  Widget _buildTableMapSection() {
     final visibleTables = tables.where((t) {
       if ('${t['status'] ?? ''}'.toUpperCase() == 'DISABLED') return false;
       if (_selectedAreaId != null &&
@@ -1845,18 +2061,18 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.table_restaurant_rounded,
                         size: 19,
                         color: AppTheme.primary,
                       ),
-                      SizedBox(width: 7),
+                      const SizedBox(width: 7),
                       Text(
-                        'Sơ đồ bàn phục vụ',
-                        style: TextStyle(
+                        tr('Tischplan', 'Dining Table Map', 'Sơ đồ bàn phục vụ'),
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.textPrimary,
@@ -1866,35 +2082,35 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                   ),
                   _statusDotLegend(
                     AppTheme.tableAvailable,
-                    'Trống ($availCount)',
+                    '${tr('Frei', 'Free', 'Trống')} ($availCount)',
                   ),
                   _statusDotLegend(
                     AppTheme.tableOccupied,
-                    'Có khách ($occCount)',
+                    '${tr('Besetzt', 'Occupied', 'Có khách')} ($occCount)',
                   ),
                   if (resCount > 0)
                     _statusDotLegend(
                       AppTheme.tableReserved,
-                      'Đặt trước ($resCount)',
+                      '${tr('Reserviert', 'Reserved', 'Đặt trước')} ($resCount)',
                     ),
                 ],
               ),
               if (areas.isNotEmpty)
                 AppFilterPicker<int?>(
-                  title: 'Chọn khu vực bàn',
-                  prefixLabel: 'Khu vực',
+                  title: tr('Bereich wählen', 'Select area', 'Chọn khu vực bàn'),
+                  prefixLabel: td('Khu vực'),
                   icon: Icons.map_outlined,
                   scrollableDesktop: true,
                   value: _selectedAreaId,
                   options: <AppFilterOption<int?>>[
-                    const AppFilterOption<int?>(
+                    AppFilterOption<int?>(
                       value: null,
-                      label: 'Tất cả khu vực',
+                      label: tr('Alle Bereiche', 'All Areas', 'Tất cả khu vực'),
                     ),
                     for (final a in areas)
                       AppFilterOption<int?>(
                         value: _areaIdOf(a),
-                        label: '${a['area_name'] ?? ''}',
+                        label: td(a['area_name']),
                       ),
                   ],
                   onChanged: (int? next) =>
@@ -1907,39 +2123,58 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     );
 
     if (visibleTables.isEmpty) {
-      return Container(
-        color: AppTheme.background,
-        padding: const EdgeInsets.all(20),
-        child: const Center(
-          child: Text(
-            'Chưa có bàn nào trong khu vực này.',
-            style: TextStyle(color: AppTheme.textMuted),
+      final emptyBox = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Icon(
+                Icons.table_bar_outlined,
+                size: 18,
+                color: AppTheme.textMuted,
+              ),
+              Text(
+                _selectedAreaId != null
+                    ? 'Chưa có bàn nào trong khu vực này.'
+                    : 'Chưa có bàn phục vụ khả dụng.',
+                style: const TextStyle(color: AppTheme.textMuted),
+              ),
+              if (_selectedAreaId != null)
+                TextButton.icon(
+                  onPressed: () => setState(() => _selectedAreaId = null),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+                  label: const Text('Xem tất cả khu vực'),
+                ),
+            ],
           ),
         ),
       );
-    }
 
-    if (compactHeight) {
       return Container(
         color: AppTheme.background,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
             header,
-            SizedBox(
-              height: 118,
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                scrollDirection: Axis.horizontal,
-                itemCount: visibleTables.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (_, index) => SizedBox(
-                  width: 168,
-                  child: _buildTableCard(visibleTables[index], isCompact: true),
-                ),
-              ),
-            ),
+            emptyBox,
           ],
         ),
       );
@@ -1949,35 +2184,42 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
       color: AppTheme.background,
       child: LayoutBuilder(
         builder: (context, tableBox) {
-          final cols = tableBox.maxWidth >= 760
-              ? 4
-              : tableBox.maxWidth >= 520
-                  ? 3
-                  : 2;
+          final cols = tableBox.maxWidth >= 980
+              ? 5
+              : tableBox.maxWidth >= 720
+                  ? 4
+                  : tableBox.maxWidth >= 500
+                      ? 3
+                      : 2;
           final availableWidth = tableBox.maxWidth - 32 - (cols - 1) * 12;
-          final cardWidth = availableWidth > 120 ? availableWidth / cols : 150.0;
+          final cardWidth =
+              availableWidth > 120 ? availableWidth / cols : 150.0;
 
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 16),
-            children: [
-              header,
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: visibleTables
-                      .map(
-                        (t) => SizedBox(
-                          width: cardWidth,
-                          height: 118,
-                          child: _buildTableCard(t, isCompact: false),
-                        ),
-                      )
-                      .toList(),
+          return Scrollbar(
+            controller: _tablesScrollCtrl,
+            child: ListView(
+              controller: _tablesScrollCtrl,
+              padding: const EdgeInsets.only(bottom: 20),
+              children: [
+                header,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: visibleTables
+                        .map(
+                          (t) => SizedBox(
+                            width: cardWidth,
+                            height: 122,
+                            child: _buildTableCard(t),
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -2004,7 +2246,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
         ],
       );
 
-  Widget _buildTableCard(Map<String, dynamic> table, {required bool isCompact}) {
+  Widget _buildTableCard(Map<String, dynamic> table) {
     final tid = _tableIdOf(table);
     final selected = tid == _selectedTableId;
     final visual = _tableVisual(table);
@@ -2012,104 +2254,226 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
     final areaName = _areaNameFor(int.tryParse('${table['area_id'] ?? ''}'));
     final capacity = table['capacity'] ?? 4;
 
-    return Material(
-      color: selected ? AppTheme.surface : visual.bg.withValues(alpha: 0.55),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
+    final tableName = td(table['table_name'] ?? 'Bàn #$tid');
+    final seatsWord = tr('Plätze', 'seats', 'ghế');
+    final trArea = td(areaName);
+    final subtitleText =
+        trArea.isEmpty ? '$capacity $seatsWord' : '$trArea • $capacity $seatsWord';
+
+    return Tooltip(
+      message: '$tableName • $subtitleText • ${visual.label}',
+      waitDuration: const Duration(milliseconds: 350),
+      child: Material(
+        color: selected ? AppTheme.surface : visual.bg.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          setState(() {
-            _switchSelectedTable(tid);
-            if (!isCompact) _compactTab = 1;
-          });
-          _billRevision.value++;
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected
-                  ? AppTheme.primary
-                  : visual.color.withValues(alpha: 0.45),
-              width: selected ? 2.4 : 1.2,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            setState(() {
+              _switchSelectedTable(tid);
+              _compactTab = 1;
+            });
+            _billRevision.value++;
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected
+                    ? AppTheme.primary
+                    : visual.color.withValues(alpha: 0.45),
+                width: selected ? 2.4 : 1.2,
+              ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: AppTheme.primary.withValues(alpha: 0.14),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
             ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: AppTheme.primary.withValues(alpha: 0.14),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${table['table_name'] ?? 'Bàn #$tid'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                  ),
-                  Icon(visual.icon, size: 17, color: visual.color),
-                ],
-              ),
-              Text(
-                areaName.isEmpty ? '$capacity ghế' : '$areaName • $capacity ghế',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppTheme.textSecondary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: visual.bg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
                       child: Text(
-                        tableTotal > 0 ? formatMoney(tableTotal) : visual.label,
-                        maxLines: 1,
+                        tableName,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
+                        style: const TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: visual.color,
+                          fontSize: 13.6,
+                          height: 1.18,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 4),
+                    Icon(visual.icon, size: 16, color: visual.color),
+                  ],
+                ),
+                Text(
+                  subtitleText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.2,
+                    color: AppTheme.textSecondary,
+                    fontWeight: FontWeight.w500,
                   ),
-                ],
-              ),
-            ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: visual.bg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          tableTotal > 0 ? formatMoney(tableTotal) : visual.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: visual.color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildMenuPickerSection() {
+  Widget _buildActiveTableContextBar() {
+    final table = _selectedTable;
+    final tid = table == null ? null : _tableIdOf(table);
+    final visual = table == null ? null : _tableVisual(table);
+    final areaName = table == null
+        ? ''
+        : _areaNameFor(int.tryParse('${table['area_id'] ?? ''}'));
+    final capacity = table?['capacity'] ?? 4;
+    final tableTotal = _savedOrdersTotalForTable(tid);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: visual?.bg ?? AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(
+              Icons.table_restaurant_rounded,
+              size: 17,
+              color: visual?.color ?? AppColors.primaryDark,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  table == null
+                      ? tr(
+                          'Kein Tisch ausgewählt',
+                          'No table selected',
+                          'Chưa chọn bàn phục vụ',
+                        )
+                      : '${tr('Aktiver Tisch', 'Ordering for', 'Đang gọi món')}: ${td(table['table_name'])}',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (table != null)
+                  Text(
+                    areaName.isEmpty
+                        ? '$capacity ${tr('Plätze', 'seats', 'ghế')}'
+                        : '${td(areaName)} • $capacity ${tr('Plätze', 'seats', 'ghế')}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                if (visual != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: visual.bg,
+                      borderRadius: AppRadius.pillAll,
+                    ),
+                    child: Text(
+                      tableTotal > 0 ? formatMoney(tableTotal) : visual.label,
+                      style: TextStyle(
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w800,
+                        color: visual.color,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => _compactTab = 0);
+            },
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              backgroundColor: AppColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 34),
+            ),
+            icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+            label: Text(
+              tr('Tisch wechseln', 'Switch Table', 'Đổi bàn'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMenuPickerSection({bool showTableBar = false}) {
     final quickMap = _quickLayoutByProductId;
     final items = _filteredProducts;
     final hhEval = HappyHourHelper.evaluateLocal(happyHours);
@@ -2124,6 +2488,10 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (showTableBar) ...[
+                  _buildActiveTableContextBar(),
+                  const SizedBox(height: 10),
+                ],
                 HappyHourBanner(
                   activeHappyHour: hhEval.active,
                   todayHappyHours: hhEval.todayList,
@@ -2133,19 +2501,25 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                     Expanded(
                       child: AppSearchBar(
                         controller: _searchController,
-                        hintText: 'Tìm nhanh tên món hoặc mã món...',
+                        hintText: tr(
+                          'Gerichtsname oder Code suchen...',
+                          'Search item name or code...',
+                          'Tìm nhanh tên món hoặc mã món...',
+                        ),
                         onChanged: (v) => setState(() => _searchQuery = v),
                         onClear: () => setState(() => _searchQuery = ''),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm + 2),
-                    AppStatusChip.count('${items.length} món'),
+                    AppStatusChip.count(
+                      tr('${items.length} Artikel', '${items.length} items', '${items.length} món'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 AppFilterPicker<String>(
-                  title: 'Chọn danh mục món ăn',
-                  prefixLabel: 'Danh mục',
+                  title: tr('Kategorie wählen', 'Select category', 'Chọn danh mục món ăn'),
+                  prefixLabel: tr('Kategorie', 'Category', 'Danh mục'),
                   icon: Icons.restaurant_menu_rounded,
                   scrollableDesktop: true,
                   value: _onlyQuickButtons
@@ -2154,22 +2528,26 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                           ? 'ALL'
                           : 'CAT_$_selectedCategoryId'),
                   options: <AppFilterOption<String>>[
-                    const AppFilterOption<String>(
+                    AppFilterOption<String>(
                       value: 'ALL',
-                      label: 'Tất cả món',
+                      label: tr('Alle Speisen', 'All Items', 'Tất cả món'),
                     ),
                     if (quickMap.isNotEmpty)
                       AppFilterOption<String>(
                         value: 'QUICK',
-                        label: 'Nút bán nhanh (${quickMap.length})',
+                        label: tr(
+                          'Schnelltasten (${quickMap.length})',
+                          'Quick Buttons (${quickMap.length})',
+                          'Nút bán nhanh (${quickMap.length})',
+                        ),
                         icon: Icons.bolt_rounded,
                       ),
                     for (final c in CategoryTree.sortTreeOrder(categories))
                       AppFilterOption<String>(
                         value: 'CAT_${_categoryIdOf(c)}',
                         label: CategoryTree.parentIdOf(c) != null
-                            ? '↳ ${CategoryTree.buildBreadcrumbLabelMap(categories)[_categoryIdOf(c)] ?? '${c['category_name'] ?? ''}'}'
-                            : '${c['category_name'] ?? ''}',
+                            ? '↳ ${td(c['category_name'])}'
+                            : td(c['category_name']),
                       ),
                   ],
                   onChanged: (String picked) => setState(() {
@@ -2230,7 +2608,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                           crossAxisCount: cols,
                           crossAxisSpacing: AppSpacing.md - 4,
                           mainAxisSpacing: AppSpacing.md - 4,
-                          mainAxisExtent: 150,
+                          mainAxisExtent: 172,
                         ),
                         itemCount: items.length,
                         itemBuilder: (_, i) =>
@@ -2371,15 +2749,19 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 ],
               ),
               const Spacer(),
-              Text(
-                '${product['product_name'] ?? ''}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                  color: AppTheme.textPrimary,
-                  height: 1.2,
+              Tooltip(
+                message: td(product['product_name']),
+                waitDuration: const Duration(milliseconds: 350),
+                child: Text(
+                  td(product['product_name']),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.2,
+                    color: AppTheme.textPrimary,
+                    height: 1.2,
+                  ),
                 ),
               ),
               const SizedBox(height: 5),
@@ -2438,7 +2820,7 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                     ),
                   ),
                   Text(
-                    'Kho: ${stock.toStringAsFixed(stock.truncateToDouble() == stock ? 0 : 1)}',
+                    '${tr('Lager', 'Stock', 'Kho')}: ${stock.toStringAsFixed(stock.truncateToDouble() == stock ? 0 : 1)}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppTheme.textMuted,
@@ -2514,8 +2896,8 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                     children: [
                       Text(
                         table == null
-                            ? 'Chưa chọn bàn'
-                            : 'Hóa đơn • ${table['table_name']}',
+                            ? tr('Kein Tisch gewählt', 'No Table Selected', 'Chưa chọn bàn')
+                            : '${tr('Rechnung', 'Bill', 'Hóa đơn')} • ${td(table['table_name'])}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -2538,21 +2920,21 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                 ),
                 if (table != null)
                   PopupMenuButton<String>(
-                    tooltip: 'Tác vụ bàn nhanh',
+                    tooltip: tr('Schnellaktionen Tisch', 'Quick Table Actions', 'Tác vụ bàn nhanh'),
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (st) => _changeTableStatusQuick(table, st),
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
                       PopupMenuItem<String>(
                         value: 'AVAILABLE',
-                        child: Text('Đặt về Bàn trống'),
+                        child: Text(tr('Als Frei markieren', 'Mark Available', 'Đặt về Bàn trống')),
                       ),
                       PopupMenuItem<String>(
                         value: 'OCCUPIED',
-                        child: Text('Đánh dấu Đang có khách'),
+                        child: Text(tr('Als Besetzt markieren', 'Mark Occupied', 'Đánh dấu Đang có khách')),
                       ),
                       PopupMenuItem<String>(
                         value: 'RESERVED',
-                        child: Text('Đánh dấu Đã đặt trước'),
+                        child: Text(tr('Als Reserviert markieren', 'Mark Reserved', 'Đánh dấu Đã đặt trước')),
                       ),
                     ],
                   ),
@@ -2583,11 +2965,18 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
           const Divider(height: 1),
           Expanded(
             child: activeOrders.isEmpty && _posCart.isEmpty
-                ? const AppEmptyState(
+                ? AppEmptyState(
                     icon: Icons.shopping_basket_outlined,
-                    title: 'Chưa có món ăn nào tại bàn này',
-                    subtitle:
-                        'Chạm vào món ăn trong thực đơn để thêm nhanh vào hóa đơn tạm tính.',
+                    title: tr(
+                      'Noch keine Speisen an diesem Tisch',
+                      'No items ordered at this table yet',
+                      'Chưa có món ăn nào tại bàn này',
+                    ),
+                    subtitle: tr(
+                      'Tippen Sie auf ein Gericht in der Speisekarte, um es zur Rechnung hinzuzufügen.',
+                      'Tap any dish in the menu to add it directly to this bill.',
+                      'Chạm vào món ăn trong thực đơn để thêm nhanh vào hóa đơn tạm tính.',
+                    ),
                   )
                 : ListView(
                     controller: scrollController,
@@ -2637,11 +3026,189 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                           ),
                         ),
                       ],
+                      if (savedTotal > 0 || _cartSubtotal > 0) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.background,
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (savedTotal > 0 && _cartSubtotal > 0) ...[
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Đơn đã lưu tại bàn:',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      formatMoney(savedTotal),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Món chọn thêm ($_cartTotalQty):',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      formatMoney(_cartNetSubtotal),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.primaryDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (_cartTaxAmount > 0) ...[
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Text(
+                                        'Thuế VAT (món chọn thêm):',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                      Text(
+                                        '+${formatMoney(_cartTaxAmount)}',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: Divider(height: 1),
+                                ),
+                              ] else if (savedTotal <= 0 &&
+                                  _cartTaxAmount > 0) ...[
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Tạm tính ($_cartTotalQty món):',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      formatMoney(_cartNetSubtotal),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Thuế VAT:',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      '+${formatMoney(_cartTaxAmount)}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: Divider(height: 1),
+                                ),
+                              ],
+                              CouponSelectorCard(
+                                availableCoupons: coupons,
+                                selectedCode: _selectedPosCouponCode,
+                                grossAmount: _discountEligibleGross,
+                                onSelectCode: (nextCode) {
+                                  setState(
+                                    () => _selectedPosCouponCode = nextCode,
+                                  );
+                                  _billRevision.value++;
+                                },
+                              ),
+                              if (_posCouponDiscount > 0) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        tr(
+                                          'Gutschein (${_selectedPosCouponCode ?? ''}):',
+                                          'Promo code (${_selectedPosCouponCode ?? ''}):',
+                                          'Mã giảm giá (${_selectedPosCouponCode ?? ''}):',
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '-${formatMoney(_posCouponDiscount)}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
           ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
             decoration: const BoxDecoration(
               color: AppTheme.background,
               border: Border(top: BorderSide(color: AppTheme.border)),
@@ -2649,163 +3216,14 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (savedTotal > 0 && _cartSubtotal > 0) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Đơn đã lưu tại bàn:',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        formatMoney(savedTotal),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Món chọn thêm ($_cartTotalQty):',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        formatMoney(_cartNetSubtotal),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.primaryDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_cartTaxAmount > 0) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Thuế VAT (món chọn thêm):',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                        Text(
-                          '+${formatMoney(_cartTaxAmount)}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1),
-                  ),
-                ] else if (savedTotal <= 0 && _cartTaxAmount > 0) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Tạm tính ($_cartTotalQty món):',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        formatMoney(_cartNetSubtotal),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Thuế VAT:',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        '+${formatMoney(_cartTaxAmount)}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1),
-                  ),
-                ],
-                if (savedTotal > 0 || _cartSubtotal > 0) ...[
-                  CouponSelectorCard(
-                    availableCoupons: coupons,
-                    selectedCode: _selectedPosCouponCode,
-                    grossAmount: _discountEligibleGross,
-                    onSelectCode: (nextCode) {
-                      setState(() => _selectedPosCouponCode = nextCode);
-                      _billRevision.value++;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (_posCouponDiscount > 0) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Mã giảm giá (${_selectedPosCouponCode ?? ''}):',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                      Text(
-                        '-${formatMoney(_posCouponDiscount)}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                ],
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'TỔNG THANH TOÁN',
+                        tr('GESAMTSUMME', 'TOTAL DUE', 'TỔNG THANH TOÁN'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 13.5,
                           color: AppColors.textPrimary,
@@ -2845,11 +3263,11 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                               ? null
                               : _saveCurrentOrderToTable,
                           icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text(
-                            'Lưu đơn',
+                          label: Text(
+                            tr('Speichern', 'Save', 'Lưu đơn'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
@@ -2871,11 +3289,11 @@ class _SaleLayoutViewState extends State<SaleLayoutView> {
                                     closeSheet: isSheet,
                                   ),
                           icon: const Icon(Icons.payments_rounded, size: 20),
-                          label: const Text(
-                            'Thanh toán',
+                          label: Text(
+                            tr('Bezahlen', 'Checkout', 'Thanh toán'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 15,
                             ),

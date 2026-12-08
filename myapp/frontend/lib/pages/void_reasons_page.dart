@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 import '../core/realtime_sync.dart';
 import '../widgets/common/app_ui.dart';
@@ -55,10 +56,15 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
     });
   }
 
+  final ScrollController _hTrashScrollCtrl = ScrollController();
+  final ScrollController _vTrashScrollCtrl = ScrollController();
+
   @override
   void dispose() {
     _syncSub?.cancel();
     search.dispose();
+    _hTrashScrollCtrl.dispose();
+    _vTrashScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -405,10 +411,13 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
         final double pad = AppSpacing.pagePaddingFor(box.maxWidth).left;
 
         final List<Widget> topChildren = <Widget>[
-          const AppPageHeader(
-            title: 'Lý do xóa/trả',
-            subtitle:
-                'Lưu trữ các mục đã xóa kèm lý do — hỗ trợ Hoàn lại về danh mục cũ hoặc kiểm tra liên kết để Xóa luôn.',
+          AppPageHeader(
+            title: td('Lý do xóa/trả'),
+            subtitle: tr(
+              'Gelöschte Einträge mit Grund verwalten — Wiederherstellen oder endgültig löschen.',
+              'Archive deleted records with reasons — restore or permanently delete.',
+              'Lưu trữ các mục đã xóa kèm lý do — hỗ trợ Hoàn lại về danh mục cũ hoặc kiểm tra liên kết để Xóa luôn.',
+            ),
             icon: Icons.undo_rounded,
             hideTitleOnMobile: true,
           ),
@@ -472,17 +481,24 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
             680.0,
             2400.0,
           );
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: tableMinWidth),
-              child: DataTable(
-                columnSpacing: 16,
-                horizontalMargin: 16,
-                headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
-                headingRowHeight: 48,
-                dataRowMinHeight: 58,
-                dataRowMaxHeight: 72,
+          return Scrollbar(
+            controller: _hTrashScrollCtrl,
+            thumbVisibility: true,
+            notificationPredicate: (ScrollNotification n) =>
+                n.metrics.axis == Axis.horizontal,
+            child: SingleChildScrollView(
+              controller: _hTrashScrollCtrl,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: tableMinWidth),
+                child: DataTable(
+                  columnSpacing: 16,
+                  horizontalMargin: 16,
+                  headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
+                  headingRowHeight: 48,
+                  dataRowMinHeight: 58,
+                  dataRowMaxHeight: 94,
                 columns: const <DataColumn>[
                   DataColumn(
                     label: Text(
@@ -528,50 +544,66 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
                         ),
                         DataCell(
                           ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 210),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  '${r['record_title'] ?? ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.textPrimary,
+                            constraints: const BoxConstraints(maxWidth: 250),
+                            child: Tooltip(
+                              message: [
+                                '${r['record_title'] ?? ''}',
+                                'Mã gốc #${r['entity_id'] ?? ''}',
+                                if ('${r['details_summary'] ?? ''}'
+                                    .trim()
+                                    .isNotEmpty)
+                                  '${r['details_summary']}',
+                              ].join(' • '),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    '${r['record_title'] ?? ''}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                      height: 1.25,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  [
-                                    'Mã gốc #${r['entity_id'] ?? ''}',
-                                    if ('${r['details_summary'] ?? ''}'
-                                        .trim()
-                                        .isNotEmpty)
-                                      '${r['details_summary']}',
-                                  ].join(' • '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textMuted,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      'Mã gốc #${r['entity_id'] ?? ''}',
+                                      if ('${r['details_summary'] ?? ''}'
+                                          .trim()
+                                          .isNotEmpty)
+                                        '${r['details_summary']}',
+                                    ].join(' • '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                      height: 1.25,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                         DataCell(
                           ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 220),
-                            child: Text(
-                              '${r['reason'] ?? '—'}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                            constraints: const BoxConstraints(maxWidth: 260),
+                            child: Tooltip(
+                              message: '${r['reason'] ?? '—'}',
+                              child: Text(
+                                '${r['reason'] ?? '—'}',
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                  height: 1.3,
+                                ),
                               ),
                             ),
                           ),
@@ -603,6 +635,7 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
                     ),
                 ],
               ),
+            ),
             ),
           );
         }
@@ -685,7 +718,14 @@ class _VoidReasonsPageState extends State<VoidReasonsPage> {
                       ? const Center(child: CircularProgressIndicator())
                       : visibleRows.isEmpty
                           ? buildEmpty()
-                          : SingleChildScrollView(child: buildDesktopTable()),
+                          : Scrollbar(
+                              controller: _vTrashScrollCtrl,
+                              thumbVisibility: true,
+                              child: SingleChildScrollView(
+                                controller: _vTrashScrollCtrl,
+                                child: buildDesktopTable(),
+                              ),
+                            ),
                 ),
               ),
               buildPaginationBar(),

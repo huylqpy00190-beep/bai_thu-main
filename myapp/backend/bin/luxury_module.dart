@@ -162,6 +162,32 @@ Future<void> initLuxuryDatabase(Db db) async {
   ]) {
     await _ensureColumn(db, tbl, 'deleted_at', 'DATETIME NULL DEFAULT NULL');
   }
+
+  await _reconcileCompletedSeatedReservations(db);
+}
+
+Future<void> _reconcileCompletedSeatedReservations(Db db) async {
+  try {
+    await db.exec('''
+      UPDATE reservations r
+      LEFT JOIN orders o ON o.order_id = r.seated_order_id
+      LEFT JOIN dining_tables t ON t.table_id = r.table_id
+      SET r.status = 'COMPLETED'
+      WHERE r.status = 'SEATED'
+        AND (
+          o.status IN ('COMPLETED', 'CANCELLED')
+          OR (
+            r.seated_order_id IS NULL
+            AND t.status = 'AVAILABLE'
+            AND NOT EXISTS (
+              SELECT 1 FROM orders o2
+              WHERE o2.table_id = r.table_id
+                AND o2.status NOT IN ('COMPLETED', 'CANCELLED')
+            )
+          )
+        )
+    ''');
+  } catch (_) {}
 }
 
 Future<void> seedLuxuryGastronomy(Db db) async {
@@ -209,7 +235,10 @@ Future<void> seedLuxuryGastronomy(Db db) async {
   final luxurySeeded = await db.q(
     "SELECT setting_value FROM store_settings WHERE setting_key = '_luxury_gastronomy_seed_v1' LIMIT 1",
   );
-  if (luxurySeeded.isNotEmpty) return;
+  if (luxurySeeded.isNotEmpty) {
+    await _ensureEuroCurrencyMigration(db);
+    return;
+  }
 
   // 1. Thiết lập thông tin thương hiệu Fine Dining mặc định (nếu chưa cấu hình riêng)
   final defaultSettings = <String, String>{
@@ -219,7 +248,7 @@ Future<void> seedLuxuryGastronomy(Db db) async {
     'phone': '028 3824 8899',
     'email': 'concierge@lameetlua.vn',
     'opening_hours': 'Trưa 11:00 – 14:30  •  Tối 17:30 – 23:00 (Thứ Hai – Chủ Nhật)',
-    'currency': 'VND',
+    'currency': 'EUR',
     'receipt_footer':
         "Trân trọng cảm ơn Quý thực khách đã trải nghiệm ẩm thực tại L'Âme & Lửa.",
   };
@@ -707,6 +736,232 @@ Future<void> seedLuxuryGastronomy(Db db) async {
   await db.exec(
     "INSERT INTO store_settings(setting_key, setting_value) VALUES('_luxury_gastronomy_seed_v1', '1') ON DUPLICATE KEY UPDATE setting_value='1'",
   );
+  await _ensureEuroCurrencyMigration(db);
+}
+
+Future<void> _ensureEuroCurrencyMigration(Db db) async {
+  final done = await db.q(
+    "SELECT setting_value FROM store_settings WHERE setting_key = '_currency_eur_migrated_v1' LIMIT 1",
+  );
+  final alreadyMigratedV1 =
+      done.isNotEmpty && '${done.first['setting_value'] ?? ''}' == '1';
+
+  if (!alreadyMigratedV1) {
+    // 1. Chuẩn hóa mức giá Euro thực tế tại Đức cho bộ thực đơn Signature (1 EUR ≈ 27.000 VND)
+    const eurByCode = <String, List<double>>{
+      'SIG-001': <double>[15.50, 6.10],
+      'SIG-002': <double>[17.90, 7.20],
+      'SIG-003': <double>[10.90, 3.90],
+      'SIG-004': <double>[53.90, 23.70],
+      'SIG-005': <double>[25.20, 9.60],
+      'SIG-006': <double>[32.90, 12.80],
+      'SIG-007': <double>[46.50, 19.30],
+      'SIG-008': <double>[28.20, 11.50],
+      'SIG-009': <double>[9.80, 3.20],
+      'SIG-010': <double>[8.70, 2.80],
+      'SIG-011': <double>[10.50, 3.00],
+      'SIG-012': <double>[14.50, 5.20],
+    };
+    for (final e in eurByCode.entries) {
+      await db.exec(
+        'UPDATE products SET price = ?, cost_price = ? WHERE product_code = ? AND price >= 500',
+        <Object?>[e.value[0], e.value[1], e.key],
+      );
+    }
+
+    // Các sản phẩm tự thêm đang lưu theo mệnh giá VND (>= 500)
+    await db.exec(
+      '''UPDATE products
+         SET price = CASE
+               WHEN price <= 15000 THEN 1.50
+               WHEN price <= 25000 THEN 2.50
+               ELSE GREATEST(ROUND(price / 27000, 2), 1.00)
+             END,
+             cost_price = CASE
+               WHEN cost_price <= 0 THEN 0
+               WHEN cost_price <= 15000 THEN 1.10
+               WHEN cost_price <= 25000 THEN 1.80
+               ELSE GREATEST(ROUND(cost_price / 27000, 2), 0.50)
+             END
+         WHERE price >= 500''',
+    );
+
+    // 2. Gia vị, Mã giảm giá, Món đặt trước
+    await db.exec(
+      'UPDATE spices SET extra_price = GREATEST(ROUND(extra_price / 27000, 2), 0.50) WHERE extra_price >= 500',
+    );
+    await db.exec(
+      '''UPDATE coupons
+         SET discount_value = CASE
+               WHEN discount_type = 'AMOUNT' AND discount_value >= 500
+                 THEN GREATEST(ROUND(discount_value / 27000, 2), 1.00)
+               ELSE discount_value
+             END,
+             min_order = CASE
+               WHEN min_order >= 500 THEN ROUND(min_order / 27000, 2)
+               ELSE min_order
+             END''',
+    );
+    await db.exec(
+      'UPDATE reservation_items SET unit_price = GREATEST(ROUND(unit_price / 27000, 2), 1.00) WHERE unit_price >= 500',
+    );
+
+    // 3. Chi tiết hóa đơn & Hóa đơn (lưu ý MySQL thực thi SET từ trái sang phải nên tách bước tính tổng!)
+    await db.exec(
+      '''UPDATE order_items
+         SET unit_price = CASE
+               WHEN unit_price <= 15000 THEN 1.50
+               WHEN unit_price <= 25000 THEN 2.50
+               ELSE GREATEST(ROUND(unit_price / 27000, 2), 0.50)
+             END,
+             discount_amount = ROUND(discount_amount / 27000, 2)
+         WHERE unit_price >= 500 OR total_price >= 500''',
+    );
+    await db.exec(
+      '''UPDATE order_items
+         SET total_price = ROUND(
+               ROUND(unit_price * quantity, 2) +
+               ROUND(ROUND(unit_price * quantity, 2) * COALESCE(tax_percent, 0) / 100, 2),
+               2
+             )''',
+    );
+    await db.exec(
+      '''UPDATE orders
+         SET subtotal = ROUND(subtotal / 27000, 2),
+             tax_amount = ROUND(tax_amount / 27000, 2),
+             discount_amount = ROUND(discount_amount / 27000, 2)
+         WHERE subtotal >= 500 OR total_amount >= 500''',
+    );
+    await db.exec(
+      '''UPDATE orders
+         SET total_amount = GREATEST(
+               0,
+               ROUND(subtotal + tax_amount - COALESCE(discount_amount, 0), 2)
+             )''',
+    );
+    await db.exec(
+      'UPDATE payments SET amount = ROUND(amount / 27000, 2) WHERE amount >= 500',
+    );
+    await db.exec(
+      'UPDATE refunds SET amount = ROUND(amount / 27000, 2) WHERE amount >= 500',
+    );
+    await db.exec(
+      '''UPDATE work_sessions
+         SET opening_balance = CASE WHEN opening_balance >= 500 THEN ROUND(opening_balance / 27000, 2) ELSE opening_balance END,
+             expected_closing_balance = CASE WHEN expected_closing_balance >= 500 THEN ROUND(expected_closing_balance / 27000, 2) ELSE expected_closing_balance END,
+             actual_closing_balance = CASE WHEN actual_closing_balance >= 500 THEN ROUND(actual_closing_balance / 27000, 2) ELSE actual_closing_balance END''',
+    );
+
+    // 4. Đặt đơn vị tiền tệ cửa hàng sang EUR và đánh dấu hoàn tất migration v1
+    await db.exec(
+      '''INSERT INTO store_settings(setting_key, setting_value) VALUES('currency', 'EUR')
+         ON DUPLICATE KEY UPDATE setting_value = 'EUR' ''',
+    );
+    await db.exec(
+      '''INSERT INTO store_settings(setting_key, setting_value) VALUES('_currency_eur_migrated_v1', '1')
+         ON DUPLICATE KEY UPDATE setting_value = '1' ''',
+    );
+  }
+
+  await _ensureEuroOrdersRepairV2(db);
+}
+
+Future<void> _ensureEuroOrdersRepairV2(Db db) async {
+  final done = await db.q(
+    "SELECT setting_value FROM store_settings WHERE setting_key = '_currency_eur_orders_repaired_v2' LIMIT 1",
+  );
+  if (done.isNotEmpty && '${done.first['setting_value'] ?? ''}' == '1') {
+    return;
+  }
+
+  // 1. Đồng bộ đơn giá chuẩn Euro từ danh mục món cho reservation_items & order_items
+  await db.exec(
+    '''UPDATE reservation_items ri
+       JOIN products p ON p.product_id = ri.product_id
+       SET ri.unit_price = p.price
+       WHERE p.price > 0 AND p.price < 500''',
+  );
+  await db.exec(
+    '''UPDATE order_items oi
+       JOIN products p ON p.product_id = oi.product_id
+       SET oi.unit_price = GREATEST(0.50, ROUND(p.price - COALESCE(oi.discount_amount, 0) / GREATEST(oi.quantity, 1), 2))
+       WHERE p.price > 0 AND p.price < 500''',
+  );
+
+  // 2. Tính lại chính xác total_price của từng dòng món (gồm lineSubtotal + lineTax)
+  await db.exec(
+    '''UPDATE order_items
+       SET total_price = ROUND(
+             ROUND(unit_price * quantity, 2) +
+             ROUND(ROUND(unit_price * quantity, 2) * COALESCE(tax_percent, 0) / 100, 2),
+             2
+           )''',
+  );
+
+  // 3. Dọn bỏ các hóa đơn COMPLETED rỗng 0 món (0,00 €) phát sinh khi giải phóng bàn trống chưa gọi món
+  final emptyGhostRows = await db.q(
+    '''SELECT o.order_id
+       FROM orders o
+       WHERE o.status = 'COMPLETED'
+         AND o.total_amount <= 0
+         AND NOT EXISTS (
+           SELECT 1 FROM order_items oi WHERE oi.order_id = o.order_id
+         )''',
+  );
+  for (final row in emptyGhostRows) {
+    final oid = int.tryParse('${row['order_id'] ?? ''}');
+    if (oid == null || oid <= 0) continue;
+    await db.exec(
+      'UPDATE reservations SET seated_order_id = NULL WHERE seated_order_id = ?',
+      <Object?>[oid],
+    );
+    await db.exec(
+      'DELETE FROM payments WHERE order_id = ? AND amount <= 0',
+      <Object?>[oid],
+    );
+    await db.exec(
+      'DELETE FROM orders WHERE order_id = ?',
+      <Object?>[oid],
+    );
+  }
+
+  // 4. Tính lại chính xác subtotal, tax_amount và total_amount cho toàn bộ đơn hàng có chi tiết món
+  await db.exec(
+    '''UPDATE orders o
+       JOIN (
+         SELECT order_id,
+                COALESCE(SUM(ROUND(unit_price * quantity, 2)), 0) AS calc_sub,
+                COALESCE(SUM(ROUND(ROUND(unit_price * quantity, 2) * COALESCE(tax_percent, 0) / 100, 2)), 0) AS calc_tax
+         FROM order_items
+         WHERE status <> 'CANCELLED'
+         GROUP BY order_id
+       ) agg ON agg.order_id = o.order_id
+       SET o.subtotal = agg.calc_sub,
+           o.tax_amount = agg.calc_tax,
+           o.total_amount = GREATEST(
+             0,
+             ROUND(agg.calc_sub + agg.calc_tax - COALESCE(o.discount_amount, 0), 2)
+           )''',
+  );
+
+  // 5. Đồng bộ lại số tiền thanh toán trong bảng payments khớp với total_amount của đơn hoàn tất
+  await db.exec(
+    '''UPDATE payments p
+       JOIN orders o ON o.order_id = p.order_id
+       SET p.amount = o.total_amount
+       WHERE o.status IN ('COMPLETED', 'PAID')
+         AND o.total_amount > 0
+         AND (
+           SELECT COUNT(*)
+           FROM (SELECT payment_id, order_id FROM payments) p2
+           WHERE p2.order_id = o.order_id
+         ) = 1''',
+  );
+
+  await db.exec(
+    '''INSERT INTO store_settings(setting_key, setting_value) VALUES('_currency_eur_orders_repaired_v2', '1')
+       ON DUPLICATE KEY UPDATE setting_value = '1' ''',
+  );
 }
 
 // ======================= TRUY VẤN CHI TIẾT ĐẶT BÀN =======================
@@ -1027,7 +1282,7 @@ void registerLuxuryRoutes(Router router, Db db) {
           'email': raw['email'] ?? '',
           'opening_hours': raw['opening_hours'] ??
               'Trưa 11:00 – 14:30  •  Tối 17:30 – 23:00',
-          'currency': (raw['currency'] ?? 'VND').toUpperCase(),
+          'currency': (raw['currency'] ?? 'EUR').toUpperCase(),
           'is_open': isOpen,
           'total_tables':
               int.tryParse('${tableStats.first['total_tables'] ?? 0}') ?? 0,
@@ -1459,6 +1714,7 @@ void registerLuxuryRoutes(Router router, Db db) {
       return js(400, <String, String>{'error': 'Mã đặt bàn không hợp lệ'});
     }
     try {
+      await _reconcileCompletedSeatedReservations(db);
       final snap = await _loadReservationSnapshot(
         db,
         cleanCode,
@@ -1657,9 +1913,11 @@ void registerLuxuryRoutes(Router router, Db db) {
         'error': 'Không đủ quyền xem danh sách đặt bàn',
       });
     }
+    await _reconcileCompletedSeatedReservations(db);
     final params = r.url.queryParameters;
     final date = (params['date'] ?? '').trim();
     final status = (params['status'] ?? '').trim().toUpperCase();
+    final areaIdParam = int.tryParse((params['area_id'] ?? '').trim());
     final q = (params['q'] ?? '').trim();
 
     final where = <String>[];
@@ -1671,6 +1929,10 @@ void registerLuxuryRoutes(Router router, Db db) {
     if (status.isNotEmpty && status != 'ALL') {
       where.add('r.status = ?');
       args.add(status);
+    }
+    if (areaIdParam != null && areaIdParam > 0) {
+      where.add('r.area_id = ?');
+      args.add(areaIdParam);
     }
     if (q.isNotEmpty) {
       where.add(
@@ -1872,7 +2134,7 @@ void registerLuxuryRoutes(Router router, Db db) {
         if (tRows.isEmpty) {
           return js(404, <String, String>{'error': 'Bàn được chọn không tồn tại'});
         }
-        newAreaId ??= int.tryParse('${tRows.first['area_id'] ?? ''}');
+        newAreaId = int.tryParse('${tRows.first['area_id'] ?? ''}') ?? newAreaId;
       }
 
       final newDate = body.containsKey('reservation_date') &&

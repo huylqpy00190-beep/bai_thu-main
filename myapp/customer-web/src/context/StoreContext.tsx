@@ -15,13 +15,13 @@ import type {
 
 const DEFAULT_STORE: StoreInfo = {
   store_name: "L'Âme & Lửa",
-  tagline: 'Nghệ Thuật Ẩm Thực Lửa Than & Di Sản Đương Đại',
+  tagline: 'Nhà Hàng Nướng Than Hồng & Hương Vị Bản Địa Tươi Mới Mỗi Ngày',
   address: '88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
   phone: '028 3824 8899',
   hotline: '028 3824 8899',
-  email: 'concierge@lameetlua.vn',
+  email: 'datban@lameetlua.vn',
   opening_hours: 'Trưa 11:00 – 14:30  •  Tối 17:30 – 23:00 (Thứ Hai – Chủ Nhật)',
-  currency: 'VND',
+  currency: 'EUR',
   is_open: true,
   total_tables: 8,
   available_tables: 8,

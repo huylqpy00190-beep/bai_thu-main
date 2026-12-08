@@ -25,7 +25,7 @@ export function MagneticButton({
   type = 'button',
   disabled = false,
   loading = false,
-  strength = 0.28,
+  strength = 0.08,
   className = '',
   style,
   cursorLabel,
@@ -47,8 +47,8 @@ export function MagneticButton({
     const rect = el.getBoundingClientRect();
     const dx = (e.clientX - (rect.left + rect.width / 2)) * strength;
     const dy = (e.clientY - (rect.top + rect.height / 2)) * strength;
-    const clampedX = Math.max(-12, Math.min(12, dx));
-    const clampedY = Math.max(-10, Math.min(10, dy));
+    const clampedX = Math.max(-3, Math.min(3, dx));
+    const clampedY = Math.max(-2.5, Math.min(2.5, dy));
     el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
   };
 

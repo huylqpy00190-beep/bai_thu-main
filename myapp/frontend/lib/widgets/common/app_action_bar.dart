@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/app_i18n.dart';
 import '../../core/app_theme.dart';
 import 'app_buttons.dart';
 import 'app_search_bar.dart';
@@ -43,7 +44,7 @@ class AppActionBar extends StatelessWidget {
     final List<Widget> actionButtons = <Widget>[
       if (onRefresh != null)
         AppSecondaryButton(
-          label: 'Làm mới',
+          label: td('Làm mới'),
           icon: Icons.refresh_rounded,
           onPressed: refreshing ? null : onRefresh,
           minHeight: AppSpacing.minTouchTarget,
@@ -51,7 +52,7 @@ class AppActionBar extends StatelessWidget {
       ...extraActions,
       if (onAdd != null)
         AppPrimaryButton(
-          label: addLabel,
+          label: td(addLabel),
           icon: addIcon,
           onPressed: onAdd,
           minHeight: AppSpacing.minTouchTarget,

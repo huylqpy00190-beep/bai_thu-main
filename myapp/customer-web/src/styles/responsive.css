@@ -134,14 +134,8 @@
   }
 
   .menu-subfilters {
-    overflow-x: auto;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .menu-subfilters::-webkit-scrollbar {
-    display: none;
   }
 
   .filter-pill {

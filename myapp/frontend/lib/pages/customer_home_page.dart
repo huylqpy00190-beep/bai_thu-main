@@ -2154,24 +2154,32 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               children: <Widget>[
                 if (_cartTax > 0 || _cartDiscount > 0) ...<Widget>[
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Text(
-                        'Tạm tính',
-                        style: TextStyle(color: AppTheme.textSecondary),
+                      const Expanded(
+                        child: Text(
+                          'Tạm tính',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: AppTheme.textSecondary),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(formatMoney(_cartSubtotal)),
                     ],
                   ),
                   if (_cartTax > 0) ...<Widget>[
                     const SizedBox(height: 4),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        const Text(
-                          'Thuế VAT',
-                          style: TextStyle(color: AppTheme.textSecondary),
+                        const Expanded(
+                          child: Text(
+                            'Thuế VAT',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: AppTheme.textSecondary),
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(formatMoney(_cartTax)),
                       ],
                     ),
@@ -2179,15 +2187,19 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                   if (_cartDiscount > 0) ...<Widget>[
                     const SizedBox(height: 4),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        Text(
-                          'Mã giảm giá (${_selectedCouponCode ?? ''})',
-                          style: const TextStyle(
-                            color: AppColors.primaryDark,
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            'Mã giảm giá (${_selectedCouponCode ?? ''})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '-${formatMoney(_cartDiscount)}',
                           style: const TextStyle(
@@ -2201,16 +2213,20 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                   const SizedBox(height: 6),
                 ],
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    const Text(
-                      'Tổng cộng',
-                      style: TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                    const Expanded(
+                      child: Text(
+                        'Tổng cộng',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       formatMoney(_cartTotal),
                       style: const TextStyle(

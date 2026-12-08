@@ -388,9 +388,19 @@ String? _validateCrudPayload(
       }
       return null;
     case 'contacts':
-      return requireNonEmptyText('full_name', 'Họ tên người gửi', maxLen: 150) ??
-          requireNonEmptyText('email', 'Email liên hệ', maxLen: 150) ??
-          requireNonEmptyText('message', 'Nội dung liên hệ', maxLen: 2000);
+      final contactErr =
+          requireNonEmptyText('full_name', 'Họ tên người gửi', maxLen: 150) ??
+              requireNonEmptyText('email', 'Email liên hệ', maxLen: 150) ??
+              requireNonEmptyText('message', 'Nội dung liên hệ', maxLen: 2000);
+      if (contactErr != null) return contactErr;
+      if (body.containsKey('status') && body['status'] != null) {
+        final st = '${body['status']}'.trim().toUpperCase();
+        if (!<String>{'NEW', 'READ', 'REPLIED', 'ARCHIVED'}.contains(st)) {
+          return 'Trạng thái hộp thư liên hệ không hợp lệ';
+        }
+        body['status'] = st;
+      }
+      return null;
     case 'reviews':
       return requireNonEmptyText('author_name', 'Tên thực khách', maxLen: 150) ??
           requireNonEmptyText('content', 'Nội dung đánh giá', maxLen: 1500) ??
@@ -422,9 +432,9 @@ Middleware cors() => (Handler inner) => (Request req) async {
       });
     };
 
-Response js(int code, Object body) => Response(
+Response js(int code, Object? body) => Response(
       code,
-      body: jsonEncode(body),
+      body: jsonEncode(_j(body)),
       headers: const <String, String>{
         'content-type': 'application/json; charset=utf-8',
       },
@@ -432,6 +442,7 @@ Response js(int code, Object body) => Response(
 
 Object? _j(Object? v) {
   if (v == null || v is num || v is String || v is bool) return v;
+  if (v is Blob) return utf8.decode(v.toBytes(), allowMalformed: true);
   if (v is List) return v.map(_j).toList();
   if (v is Map) return v.map((k, val) => MapEntry(k.toString(), _j(val)));
   if (v is DateTime) return v.toIso8601String();
@@ -2012,6 +2023,21 @@ Future<void> _executeOrderCheckoutInTx(
     );
   }
 
+  final linkedResId = int.tryParse('${order['reservation_id'] ?? ''}');
+  try {
+    if (linkedResId != null && linkedResId > 0) {
+      await tx.exec(
+        "UPDATE reservations SET status='COMPLETED' WHERE status='SEATED' AND (seated_order_id=? OR reservation_id=?)",
+        <Object?>[orderId, linkedResId],
+      );
+    } else {
+      await tx.exec(
+        "UPDATE reservations SET status='COMPLETED' WHERE status='SEATED' AND seated_order_id=?",
+        <Object?>[orderId],
+      );
+    }
+  } catch (_) {}
+
   if (order['table_id'] != null) {
     final others = await tx.q(
       "SELECT 1 FROM orders WHERE table_id=? AND status NOT IN ('COMPLETED','CANCELLED') AND order_id<>?",
@@ -2022,6 +2048,17 @@ Future<void> _executeOrderCheckoutInTx(
         "UPDATE dining_tables SET status='AVAILABLE' WHERE table_id=?",
         <Object?>[order['table_id']],
       );
+      try {
+        await tx.exec(
+          '''UPDATE reservations r
+             LEFT JOIN orders o ON o.order_id = r.seated_order_id
+             SET r.status = 'COMPLETED'
+             WHERE r.status = 'SEATED'
+               AND r.table_id = ?
+               AND (r.seated_order_id IS NULL OR o.status IN ('COMPLETED', 'CANCELLED'))''',
+          <Object?>[order['table_id']],
+        );
+      } catch (_) {}
     }
   }
 }
@@ -3018,6 +3055,7 @@ Future<void> main() async {
         );
       });
       notifyPos('REFRESH', <String, dynamic>{'order_id': oid});
+      notifyPos('ORDER_PAID', <String, dynamic>{'order_id': oid});
       return js(200, <String, String>{'message': 'Thanh toán thành công'});
     } on FormatException {
       return js(400, <String, String>{'error': 'Dữ liệu JSON không hợp lệ'});
@@ -3062,15 +3100,36 @@ Future<void> main() async {
           throw 'Không tìm thấy bàn cần thanh toán';
         }
 
-        final activeOrders = await tx.q(
-          '''SELECT * FROM orders
-             WHERE table_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED')
-             ORDER BY order_id ASC
+        final allActiveOrders = await tx.q(
+          '''SELECT o.*,
+                    (SELECT COUNT(*) FROM order_items oi
+                     WHERE oi.order_id = o.order_id AND oi.status <> 'CANCELLED') AS item_cnt
+             FROM orders o
+             WHERE o.table_id = ? AND o.status NOT IN ('COMPLETED', 'CANCELLED')
+             ORDER BY o.order_id ASC
              FOR UPDATE''',
           <Object?>[tid],
         );
-        if (activeOrders.isEmpty) {
+        if (allActiveOrders.isEmpty) {
           throw 'Bàn này không có hóa đơn nào đang mở để thanh toán';
+        }
+
+        final activeOrders = allActiveOrders
+            .where((o) => (int.tryParse('${o['item_cnt'] ?? 0}') ?? 0) > 0)
+            .toList();
+        if (activeOrders.isEmpty) {
+          throw 'Bàn này chưa có món ăn nào trong hóa đơn. Vui lòng chọn món trước khi thanh toán hoặc đặt lại Bàn trống.';
+        }
+
+        // Tự động hủy các đơn giữ bàn rỗng 0 món còn sót lại (nếu có) để không sinh đơn 0,00 €
+        for (final emptyOrd in allActiveOrders) {
+          if ((int.tryParse('${emptyOrd['item_cnt'] ?? 0}') ?? 0) <= 0) {
+            final emptyOid = int.parse('${emptyOrd['order_id']}');
+            await tx.exec(
+              "UPDATE orders SET status = 'CANCELLED' WHERE order_id = ?",
+              <Object?>[emptyOid],
+            );
+          }
         }
 
         if (couponCode.isNotEmpty) {
@@ -3161,6 +3220,7 @@ Future<void> main() async {
       });
 
       notifyPos('REFRESH', <String, dynamic>{'table_id': tid});
+      notifyPos('ORDER_PAID', <String, dynamic>{'table_id': tid});
       return js(200, <String, Object?>{
         'message': 'Đã thanh toán toàn bộ bàn thành công',
         'orders_count': checkedOutCount,
@@ -3503,20 +3563,56 @@ Future<void> main() async {
         return js(404, <String, String>{'error': 'Không tìm thấy bàn'});
       }
       if (nextStatus == 'AVAILABLE') {
-        final openOrders = await db.q(
-          "SELECT 1 FROM orders WHERE table_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED') LIMIT 1",
+        final openOrdersWithItems = await db.q(
+          '''SELECT o.order_id
+             FROM orders o
+             WHERE o.table_id = ?
+               AND o.status NOT IN ('COMPLETED', 'CANCELLED')
+               AND EXISTS (
+                 SELECT 1 FROM order_items oi
+                 WHERE oi.order_id = o.order_id AND oi.status <> 'CANCELLED'
+               )
+             LIMIT 1''',
           <Object?>[tid],
         );
-        if (openOrders.isNotEmpty) {
+        if (openOrdersWithItems.isNotEmpty) {
           return js(409, <String, String>{
-            'error': 'Bàn đang có hóa đơn chưa thanh toán, không thể chuyển về Bàn trống',
+            'error': 'Bàn đang có hóa đơn món ăn chưa thanh toán, không thể chuyển về Bàn trống',
           });
         }
+        // Tự động hủy các đơn giữ chỗ rỗng 0 món và hoàn tất trạng thái đặt bàn đang ngồi trên bàn này
+        await db.exec(
+          '''UPDATE orders
+             SET status = 'CANCELLED'
+             WHERE table_id = ?
+               AND status NOT IN ('COMPLETED', 'CANCELLED')''',
+          <Object?>[tid],
+        );
+        await db.exec(
+          '''UPDATE reservations
+             SET status = 'COMPLETED'
+             WHERE table_id = ? AND status = 'SEATED' ''',
+          <Object?>[tid],
+        );
+        notifyPos('RESERVATION_UPDATED', <String, dynamic>{'table_id': tid});
       }
       await db.exec(
         'UPDATE dining_tables SET status = ? WHERE table_id = ?',
         <Object?>[nextStatus, tid],
       );
+      if (nextStatus == 'AVAILABLE') {
+        try {
+          await db.exec(
+            '''UPDATE reservations r
+               LEFT JOIN orders o ON o.order_id = r.seated_order_id
+               SET r.status = 'COMPLETED'
+               WHERE r.status = 'SEATED'
+                 AND r.table_id = ?
+                 AND (r.seated_order_id IS NULL OR o.status IN ('COMPLETED', 'CANCELLED'))''',
+            <Object?>[tid],
+          );
+        } catch (_) {}
+      }
       notifyPos('DATA_CHANGED', <String, dynamic>{'entity': 'tables', 'id': tid});
       return js(200, <String, String>{'message': 'Đã cập nhật trạng thái bàn'});
     } on FormatException {
@@ -4570,12 +4666,15 @@ Future<void> main() async {
     }
     final rows =
         await db.q('SELECT setting_key, setting_value FROM store_settings');
-    final map = <String, Object?>{
+    final map = <String, String>{
       for (final row in rows)
-        if (!'${row['setting_key']}'.startsWith('_'))
-          '${row['setting_key']}': row['setting_value'],
+        if (!'${row['setting_key'] ?? ''}'.startsWith('_'))
+          '${row['setting_key']}': '${_j(row['setting_value']) ?? ''}',
     };
-    final isOpenRaw = '${map['is_open'] ?? '1'}'.trim().toLowerCase();
+    if ((map['currency'] ?? '').trim().isEmpty) {
+      map['currency'] = 'EUR';
+    }
+    final isOpenRaw = (map['is_open'] ?? '1').trim().toLowerCase();
     map['is_open'] =
         (isOpenRaw != '0' && isOpenRaw != 'false' && isOpenRaw != 'closed')
             ? '1'
@@ -4625,7 +4724,7 @@ Future<void> main() async {
         final cur = '${body['currency']}'.trim().toUpperCase();
         if (!RegExp(r'^[A-Z]{3}$').hasMatch(cur)) {
           return js(400, <String, String>{
-            'error': 'Mã tiền tệ phải gồm 3 chữ cái chuẩn ISO (ví dụ: VND, USD)',
+            'error': 'Mã tiền tệ phải gồm 3 chữ cái chuẩn ISO (ví dụ: EUR, USD, VND)',
           });
         }
         body['currency'] = cur;
@@ -5063,7 +5162,7 @@ Future<void> main() async {
           : raw['store_name']!.trim();
       final phone = (raw['phone'] ?? '').trim();
       final currency = (raw['currency'] ?? '').trim().isEmpty
-          ? 'VND'
+          ? 'EUR'
           : raw['currency']!.trim().toUpperCase();
       final isOpenRaw = (raw['is_open'] ?? '1').trim().toLowerCase();
       final isOpen =

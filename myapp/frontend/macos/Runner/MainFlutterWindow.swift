@@ -16,6 +16,20 @@ class MainFlutterWindow: NSWindow {
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "openExternalUrl" {
+        if let args = call.arguments as? [String: Any],
+           let rawUrl = args["url"] as? String,
+           let url = URL(string: rawUrl)
+        {
+          DispatchQueue.main.async {
+            let ok = NSWorkspace.shared.open(url)
+            result(ok)
+          }
+        } else {
+          result(false)
+        }
+        return
+      }
       guard call.method == "pickImage" else {
         result(FlutterMethodNotImplemented)
         return

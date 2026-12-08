@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 import 'common/app_filter_picker.dart';
 
@@ -51,17 +52,29 @@ class DateRangeBar extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         AppFilterPicker<String>(
-          title: 'Chọn khoảng thời gian',
-          prefixLabel: 'Kỳ xem',
+          title: tr('Zeitraum wählen', 'Select period', 'Chọn khoảng thời gian'),
+          prefixLabel: tr('Zeitraum', 'Period', 'Kỳ xem'),
           icon: Icons.schedule_rounded,
           fullWidthMobile: false,
           value: activePreset,
           options: <AppFilterOption<String>>[
-            const AppFilterOption<String>(value: 'TODAY', label: 'Hôm nay'),
-            const AppFilterOption<String>(value: 'WEEK', label: '7 ngày qua'),
-            const AppFilterOption<String>(value: 'MONTH', label: 'Tháng này'),
+            AppFilterOption<String>(
+              value: 'TODAY',
+              label: tr('Heute', 'Today', 'Hôm nay'),
+            ),
+            AppFilterOption<String>(
+              value: 'WEEK',
+              label: tr('Letzte 7 Tage', 'Last 7 Days', '7 ngày qua'),
+            ),
+            AppFilterOption<String>(
+              value: 'MONTH',
+              label: tr('Dieser Monat', 'This Month', 'Tháng này'),
+            ),
             if (isCustom)
-              const AppFilterOption<String>(value: 'CUSTOM', label: 'Tùy chỉnh'),
+              AppFilterOption<String>(
+                value: 'CUSTOM',
+                label: tr('Benutzerdefiniert', 'Custom', 'Tùy chỉnh'),
+              ),
           ],
           onChanged: (String next) {
             if (next == 'TODAY') onChanged(todayRange);
@@ -104,8 +117,12 @@ class DateRangeBar extends StatelessWidget {
               firstDate: DateTime(2020),
               lastDate: DateTime.now(),
               initialDateRange: range,
-              helpText: 'Chọn khoảng ngày xem báo cáo',
-              saveText: 'Áp dụng',
+              helpText: tr(
+                'Zeitraum für Bericht wählen',
+                'Select report date range',
+                'Chọn khoảng ngày xem báo cáo',
+              ),
+              saveText: tr('Übernehmen', 'Apply', 'Áp dụng'),
             );
             if (picked != null) onChanged(picked);
           },

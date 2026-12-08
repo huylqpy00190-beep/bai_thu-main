@@ -1,6 +1,8 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'core/api.dart';
+import 'core/app_i18n.dart';
 import 'core/app_theme.dart';
 import 'core/auth_store.dart';
 import 'core/menu.dart';
@@ -16,7 +18,9 @@ import 'pages/store_settings_page.dart';
 import 'pages/void_reasons_page.dart';
 import 'shell/app_shell.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppI18n.instance.init(defaultLang: AppLang.de);
   Api.onUnauthorized = () => router.go('/login');
   runApp(const MyApp());
 }
@@ -85,7 +89,14 @@ final router = GoRouter(
         ),
         GoRoute(
           path: '/layout',
-          builder: (_, _) => const SaleLayoutPage(),
+          builder: (_, state) => SaleLayoutPage(
+            initialAreaId: int.tryParse(
+              state.uri.queryParameters['area_id'] ?? '',
+            ),
+            initialTableId: int.tryParse(
+              state.uri.queryParameters['table_id'] ?? '',
+            ),
+          ),
         ),
         GoRoute(
           path: '/employees',
@@ -94,6 +105,10 @@ final router = GoRouter(
         GoRoute(
           path: '/void-reasons',
           builder: (_, _) => const VoidReasonsPage(),
+        ),
+        GoRoute(
+          path: '/reviews',
+          redirect: (_, _) => '/dashboard',
         ),
         for (final g in menu)
           for (final i in g.items)
@@ -115,14 +130,39 @@ final router = GoRouter(
   ],
 );
 
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const <PointerDeviceKind>{
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-        routerConfig: router,
-        title: "L'Âme & Lửa — Admin & POS Dashboard",
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
+  Widget build(BuildContext context) => ValueListenableBuilder<AppLang>(
+        valueListenable: AppI18n.instance,
+        builder: (context, lang, _) => MaterialApp.router(
+          routerConfig: router,
+          title: tr(
+            "L'Âme & Lửa — Verwaltung & Kasse (POS)",
+            "L'Âme & Lửa — Admin & POS Dashboard",
+            "L'Âme & Lửa — Quản trị & Bán hàng POS",
+          ),
+          debugShowCheckedModeBanner: false,
+          scrollBehavior: const _AppScrollBehavior(),
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => KeyedSubtree(
+            key: ValueKey<AppLang>(lang),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
       );
 }

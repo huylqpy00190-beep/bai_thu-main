@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'app_i18n.dart';
 import 'app_theme.dart';
 import 'format.dart';
 
@@ -101,7 +102,9 @@ class CouponHelper {
     final val = valueOf(coupon);
     if (val <= 0) return 0;
     if (isPercent(coupon)) {
-      return (grossAmount * (val.clamp(0.0, 100.0) / 100.0)).roundToDouble();
+      return double.parse(
+        (grossAmount * (val.clamp(0.0, 100.0) / 100.0)).toStringAsFixed(2),
+      );
     }
     return min(val, grossAmount);
   }
@@ -500,9 +503,21 @@ class CouponSelectorCard extends StatelessWidget {
                       Text(
                         cleanSelected.isEmpty
                             ? (validList.isNotEmpty
-                                  ? 'Chọn mã giảm giá (${validList.length} mã sẵn có)'
-                                  : 'Nhập mã giảm giá')
-                            : 'Mã ưu đãi: $cleanSelected',
+                                  ? tr(
+                                      'Gutschein wählen (${validList.length} verfügbar)',
+                                      'Select promo code (${validList.length} available)',
+                                      'Chọn mã giảm giá (${validList.length} mã sẵn có)',
+                                    )
+                                  : tr(
+                                      'Gutscheincode eingeben',
+                                      'Enter promo code',
+                                      'Nhập mã giảm giá',
+                                    ))
+                            : tr(
+                                'Gutschein: $cleanSelected',
+                                'Promo code: $cleanSelected',
+                                'Mã ưu đãi: $cleanSelected',
+                              ),
                         style: TextStyle(
                           color: cleanSelected.isNotEmpty
                               ? AppColors.textPrimary
@@ -514,12 +529,28 @@ class CouponSelectorCard extends StatelessWidget {
                       if (cleanSelected.isNotEmpty)
                         Text(
                           underMin
-                              ? 'Đơn tối thiểu ${formatMoney(minOrd)} để được giảm'
+                              ? tr(
+                                  'Mindestbestellwert ${formatMoney(minOrd)} erforderlich',
+                                  'Minimum order ${formatMoney(minOrd)} required',
+                                  'Đơn tối thiểu ${formatMoney(minOrd)} để được giảm',
+                                )
                               : (discount > 0
-                                    ? 'Được giảm ${formatMoney(discount)}'
+                                    ? tr(
+                                        'Ersparnis ${formatMoney(discount)}',
+                                        'Saved ${formatMoney(discount)}',
+                                        'Được giảm ${formatMoney(discount)}',
+                                      )
                                     : (matched != null
-                                          ? 'Mức ưu đãi ${CouponHelper.shortBenefitLabel(matched)}'
-                                          : 'Sẽ kiểm tra khi gửi đơn')),
+                                          ? tr(
+                                              'Rabatt ${CouponHelper.shortBenefitLabel(matched)}',
+                                              'Benefit ${CouponHelper.shortBenefitLabel(matched)}',
+                                              'Mức ưu đãi ${CouponHelper.shortBenefitLabel(matched)}',
+                                            )
+                                          : tr(
+                                              'Wird beim Absenden geprüft',
+                                              'Will be verified on submit',
+                                              'Sẽ kiểm tra khi gửi đơn',
+                                            ))),
                           style: TextStyle(
                             color: underMin
                                 ? AppColors.warning
@@ -585,7 +616,11 @@ class CouponSelectorCard extends StatelessWidget {
                             : AppColors.border,
                       ),
                       label: Text(
-                        'Mã $code (${CouponHelper.shortBenefitLabel(c)})',
+                        tr(
+                          'Code $code (${CouponHelper.shortBenefitLabel(c)})',
+                          'Code $code (${CouponHelper.shortBenefitLabel(c)})',
+                          'Mã $code (${CouponHelper.shortBenefitLabel(c)})',
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

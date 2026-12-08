@@ -9,22 +9,24 @@ import {
   SlidersHorizontal,
   Tag,
   X,
+  ShoppingBag,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { Reveal } from '../components/ui/Reveal';
+import {
+  EmberParticles,
+  ShinyText,
+  SoftAurora,
+  SpotlightCard,
+  StarBorder,
+} from '../components/motion/HearthMotion';
 import { formatCurrency, resolveMediaUrl, toBool } from '../services/api';
+import { useLanguage } from '../i18n/LanguageContext';
 
-type PriceBand = 'ALL' | 'UNDER_400' | '400_900' | 'OVER_900';
-
-const PRICE_FILTERS: Array<{ key: PriceBand; label: string }> = [
-  { key: 'ALL', label: 'Mọi mức giá' },
-  { key: 'UNDER_400', label: 'Dưới 400.000 ₫' },
-  { key: '400_900', label: '400.000 ₫ – 900.000 ₫' },
-  { key: 'OVER_900', label: 'Trên 900.000 ₫' },
-];
+type PriceBand = 'ALL' | 'UNDER_15' | '15_35' | 'OVER_35';
 
 export function MenuPage() {
   const {
@@ -44,6 +46,14 @@ export function MenuPage() {
     openCart,
   } = useCart();
   const { notify } = useToast();
+  const { lang, tr, td } = useLanguage();
+
+  const priceFilters: Array<{ key: PriceBand; label: string }> = [
+    { key: 'ALL', label: tr('Alle Preise', 'All Prices', 'Tất cả mức giá') },
+    { key: 'UNDER_15', label: tr('Unter 15,00 €', 'Under 15,00 €', 'Dưới 15,00 €') },
+    { key: '15_35', label: '15,00 € – 35,00 €' },
+    { key: 'OVER_35', label: tr('Über 35,00 €', 'Over 35,00 €', 'Trên 35,00 €') },
+  ];
 
   const [query, setQuery] = useState('');
   const [selectedCatId, setSelectedCatId] = useState<number>(0);
@@ -69,30 +79,30 @@ export function MenuPage() {
       if (onlySignature && !toBool(p.is_featured) && !toBool(p.chef_recommended)) {
         return false;
       }
-      if (priceBand === 'UNDER_400' && p.price >= 400000) return false;
-      if (priceBand === '400_900' && (p.price < 400000 || p.price > 900000)) return false;
-      if (priceBand === 'OVER_900' && p.price <= 900000) return false;
+      if (priceBand === 'UNDER_15' && p.price >= 15) return false;
+      if (priceBand === '15_35' && (p.price < 15 || p.price > 35)) return false;
+      if (priceBand === 'OVER_35' && p.price <= 35) return false;
 
       if (q) {
-        const hay = `${p.product_name} ${p.description} ${p.category_name} ${
-          p.dietary_tags || ''
-        }`.toLowerCase();
+        const hay = `${p.product_name} ${td(p.product_name)} ${p.description} ${td(p.description)} ${
+          p.category_name
+        } ${td(p.category_name)} ${p.dietary_tags || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [products, selectedCatId, onlySignature, priceBand, query]);
+  }, [products, selectedCatId, onlySignature, priceBand, query, td]);
 
   const groupedByCategory = useMemo(() => {
     const map = new Map<string, typeof filteredProducts>();
     for (const p of filteredProducts) {
-      const catLabel = p.category_name || 'Thực đơn tuyển chọn';
+      const catLabel = td(p.category_name) || tr('Spezialitäten des Hauses', 'House Specialties', 'Món ngon nhà hàng');
       const arr = map.get(catLabel) || [];
       arr.push(p);
       map.set(catLabel, arr);
     }
     return Array.from(map.entries());
-  }, [filteredProducts]);
+  }, [filteredProducts, td, tr]);
 
   const resetFilters = () => {
     setQuery('');
@@ -102,89 +112,117 @@ export function MenuPage() {
   };
 
   return (
-    <div style={{ paddingTop: 'calc(var(--header-h) + 2.5rem)', paddingBottom: '5rem' }}>
-      {/* Editorial Header */}
-      <section className="container" style={{ marginBottom: '2.5rem' }}>
-        <SectionHeading
-          as="h1"
-          eyebrow="Thực Đơn Đương Đại • À La Carte & Tasting"
-          titleLines={['Khám Phá Bản Giao Hưởng', 'Hương Vị Theo Mùa']}
-          subtitle="Chạm vào từng món ăn để xem chi tiết nguyên liệu, tùy chỉnh độ chín / khẩu vị riêng và đặt món trực tiếp tại bàn hoặc đính kèm lịch đặt bàn trước."
-        />
+    <div style={{ paddingBottom: '5rem' }}>
+      {/* Warm Ambient Banner with Soft Hearth Aurora & Gentle Embers */}
+      <section className="page-ambient-banner">
+        <SoftAurora intensity={0.58} />
+        <EmberParticles count={16} />
+        <div className="container" style={{ position: 'relative', zIndex: 2 }}>
+          <SectionHeading
+            as="h1"
+            eyebrow={tr(
+              'Speisekarte • Täglich frisch zubereitet',
+              'Restaurant Menu • Prepared Fresh Daily',
+              'Thực đơn nhà hàng • Chế biến tươi mỗi ngày'
+            )}
+            titleLines={
+              lang === 'de'
+                ? ['Speisekarte vom\u00A0Holzkohlegrill', '& saisonale\u00A0Küche']
+                : lang === 'en'
+                  ? ['Charcoal Grill\u00A0Menu', '& Seasonal\u00A0Creations']
+                  : ['Thực\u00A0Đơn Món\u00A0Ngon', 'Nướng Than\u00A0Hồng & Theo\u00A0Mùa']
+            }
+            subtitle={tr(
+              'Tippen Sie auf ein Gericht, um Zutaten einzusehen, Garstufen oder Wünsche anzugeben und direkt am Tisch oder zur Reservierung vorzubestellen.',
+              'Tap any dish for detailed ingredients, custom cooking notes, and direct table ordering or reservation pre-orders.',
+              'Chạm vào từng món để xem nguyên liệu chi tiết, ghi chú khẩu vị riêng (ít cay, độ chín...) và gọi món trực tiếp tại bàn hoặc đặt chuẩn bị trước khi đến.'
+            )}
+          />
 
-        {/* Active Happy Hour or Coupon Ribbon */}
-        {(activeHappyHour || coupons.length > 0) && (
-          <Reveal delayMs={160}>
-            <div className="menu-promo-bar">
-              {activeHappyHour && (
-                <span className="badge-pill badge-pill--wine">
-                  <Sparkles size={13} /> Đang diễn ra {activeHappyHour.name}: Giảm trực tiếp{' '}
-                  {activeHappyHour.discount_percent}% trên giá món!
-                </span>
-              )}
-              {coupons.map((c) => {
-                const isApplied = selectedCouponCode.toUpperCase() === c.code.toUpperCase();
-                return (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCouponCode(isApplied ? '' : c.code);
-                      notify(
-                        isApplied
-                          ? `Đã gỡ mã ${c.code}`
-                          : `Đã chọn mã ưu đãi ${c.code}`,
-                        { kind: 'info' }
-                      );
-                    }}
-                    className={`menu-coupon-chip font-mono ${isApplied ? 'is-applied' : ''}`}
-                  >
-                    <Tag size={12} />
-                    <span>
-                      {c.code}:{' '}
-                      {c.discount_type === 'PERCENT'
-                        ? `-${c.discount_value}%`
-                        : `-${formatCurrency(c.discount_value)}`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Reveal>
-        )}
+          {/* Active Happy Hour or Coupon Ribbon */}
+          {(activeHappyHour || coupons.length > 0) && (
+            <Reveal delayMs={140}>
+              <div className="menu-promo-bar">
+                {activeHappyHour && (
+                  <span className="badge-pill badge-pill--wine">
+                    <Sparkles size={13} />{' '}
+                    <ShinyText speedSec={5}>
+                      {tr(
+                        `Aktiv: ${activeHappyHour.name} — ${activeHappyHour.discount_percent}% Rabatt auf ausgewählte Speisen!`,
+                        `Active: ${activeHappyHour.name} — ${activeHappyHour.discount_percent}% off menu prices!`,
+                        `Đang áp dụng ${activeHappyHour.name}: Giảm ngay ${activeHappyHour.discount_percent}% trên giá món!`
+                      )}
+                    </ShinyText>
+                  </span>
+                )}
+                {coupons.map((c) => {
+                  const isApplied = selectedCouponCode.toUpperCase() === c.code.toUpperCase();
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCouponCode(isApplied ? '' : c.code);
+                        notify(
+                          isApplied
+                            ? tr(`Gutschein ${c.code} entfernt`, `Removed code ${c.code}`, `Đã bỏ chọn mã ${c.code}`)
+                            : tr(`Gutschein ${c.code} aktiviert`, `Applied promo code ${c.code}`, `Đã áp dụng mã ưu đãi ${c.code}`),
+                          { kind: 'info' }
+                        );
+                      }}
+                      className={`menu-coupon-chip font-mono ${isApplied ? 'is-applied' : ''}`}
+                    >
+                      <Tag size={12} />
+                      <span>
+                        {c.code}:{' '}
+                        {c.discount_type === 'PERCENT'
+                          ? `-${c.discount_value}%`
+                          : `-${formatCurrency(c.discount_value)}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Reveal>
+          )}
+        </div>
       </section>
 
-      {/* Sticky Filter Console */}
+      {/* Filter Console */}
       <div className="menu-filter-sticky">
         <div className="container menu-filter-inner">
           {/* Search Input */}
           <div className="menu-search-box">
-            <Search size={17} color="var(--gold-400)" />
+            <Search size={18} color="var(--gold-300)" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên món ăn, Wagyu, Truffle, Hải sản, Cocktail..."
-              aria-label="Tìm kiếm món ăn"
+              placeholder={tr(
+                'Gericht suchen, z. B. Wagyu, Hummer, Jakobsmuscheln, Wein...',
+                'Search dishes, e.g. Wagyu, lobster, scallops, wine...',
+                'Tìm tên món ăn, bò nướng, tôm hùm, sò điệp, rượu vang...'
+              )}
+              aria-label={tr('Gerichte durchsuchen', 'Search dishes', 'Tìm kiếm món ăn')}
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Xóa từ khóa"
+                aria-label={tr('Suche löschen', 'Clear search', 'Xóa từ khóa')}
                 style={{ color: 'var(--text-muted)' }}
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             )}
           </div>
 
-          {/* Price & Signature Filter Row */}
+          {/* Price & Featured Filter Row */}
           <div className="menu-subfilters">
-            <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <SlidersHorizontal size={13} /> LỌC GIÁ:
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gold-300)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', marginRight: '0.2rem' }}>
+              <SlidersHorizontal size={13} /> {tr('Preis:', 'Price:', 'Khoảng giá:')}
             </span>
-            {PRICE_FILTERS.map((pf) => (
+            {priceFilters.map((pf) => (
               <button
                 key={pf.key}
                 type="button"
@@ -199,12 +237,12 @@ export function MenuPage() {
               onClick={() => setOnlySignature((v) => !v)}
               className={`filter-pill ${onlySignature ? 'is-active' : ''}`}
             >
-              <Flame size={13} /> Tuyệt tác Bếp trưởng
+              <Flame size={13} /> {tr('Empfehlung des Küchenchefs', "Chef's Picks", 'Món ngon bếp trưởng gợi ý')}
             </button>
           </div>
 
-          {/* Category Horizontal Tabs */}
-          <div className="menu-cat-rail" role="tablist" aria-label="Danh mục món ăn">
+          {/* Category Wrapped Tabs */}
+          <div className="menu-cat-rail" role="tablist" aria-label={tr('Kategorien', 'Categories', 'Nhóm món ăn')}>
             <button
               type="button"
               role="tab"
@@ -212,7 +250,7 @@ export function MenuPage() {
               onClick={() => setSelectedCatId(0)}
               className={`cat-tab ${selectedCatId === 0 ? 'is-active' : ''}`}
             >
-              Tất cả ({products.length})
+              {tr(`Alle Gerichte (${products.length})`, `All Dishes (${products.length})`, `Tất cả món (${products.length})`)}
             </button>
             {categories.map((cat) => (
               <button
@@ -223,7 +261,7 @@ export function MenuPage() {
                 onClick={() => setSelectedCatId(cat.category_id)}
                 className={`cat-tab ${selectedCatId === cat.category_id ? 'is-active' : ''}`}
               >
-                {cat.category_name}
+                {td(cat.category_name)}
               </button>
             ))}
           </div>
@@ -231,7 +269,7 @@ export function MenuPage() {
       </div>
 
       {/* Menu Catalog Listing */}
-      <div className="container" style={{ marginTop: '2.5rem' }}>
+      <div className="container" style={{ marginTop: '2.6rem' }}>
         {loading ? (
           <div className="menu-cards-grid">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -244,23 +282,27 @@ export function MenuPage() {
               textAlign: 'center',
               padding: '4rem 1.5rem',
               borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-subtle)',
-              background: 'rgba(255,255,255,0.02)',
+              border: '1px solid var(--gold-border)',
+              background: 'rgba(255, 248, 238, 0.03)',
             }}
           >
-            <h3 className="font-display" style={{ fontSize: '1.8rem' }}>
-              Không tìm thấy món ăn phù hợp bộ lọc
+            <h3 className="font-display" style={{ fontSize: '1.75rem' }}>
+              {tr('Keine passenden Gerichte gefunden', 'No matching dishes found', 'Chưa tìm thấy món ăn phù hợp')}
             </h3>
-            <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Hãy thử mở rộng khoảng giá hoặc xóa từ khóa tìm kiếm để xem toàn bộ thực đơn.
+            <p style={{ color: 'var(--text-secondary)', marginTop: '0.55rem' }}>
+              {tr(
+                'Wählen Sie eine andere Kategorie oder setzen Sie die Filter zurück, um die gesamte Speisekarte zu sehen.',
+                'Try selecting another category or clearing your filters to view our full menu.',
+                'Bạn có thể đổi nhóm món khác hoặc xóa bộ lọc để xem đầy đủ thực đơn của nhà hàng.'
+              )}
             </p>
             <button
               type="button"
               onClick={resetFilters}
               className="btn-luxury btn-luxury--outline"
-              style={{ marginTop: '1.25rem' }}
+              style={{ marginTop: '1.3rem' }}
             >
-              Đặt Lại Bộ Lọc
+              {tr('Alle Gerichte anzeigen', 'Reset All Filters', 'Xem lại toàn bộ món')}
             </button>
           </div>
         ) : (
@@ -268,7 +310,12 @@ export function MenuPage() {
             <section key={catTitle} style={{ marginBottom: '3.75rem' }}>
               <div className="menu-cat-heading">
                 <h2 className="font-display">{catTitle}</h2>
-                <span className="font-mono">{catDishes.length} món</span>
+                <span>
+                  {catDishes.length}{' '}
+                  {catDishes.length === 1
+                    ? tr('Gericht', 'dish', 'món')
+                    : tr('Gerichte', 'dishes', 'món')}
+                </span>
               </div>
 
               <div className="menu-cards-grid">
@@ -277,12 +324,11 @@ export function MenuPage() {
                   const outOfStock = dish.stock_quantity <= 0 || !dish.is_available;
 
                   return (
-                    <Reveal key={dish.product_id} delayMs={Math.min(idx * 55, 320)}>
-                      <article className="dish-card">
+                    <Reveal key={dish.product_id} delayMs={Math.min(idx * 35, 180)}>
+                      <SpotlightCard as="article" glareSheen className="dish-card">
                         <div
                           className="dish-card__media luxury-img-wrap"
                           onClick={() => openDishDetail(dish.product_id)}
-                          data-cursor="Chi tiết"
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
@@ -291,13 +337,13 @@ export function MenuPage() {
                         >
                           <img
                             src={resolveMediaUrl(dish.image_url)}
-                            alt={dish.product_name}
+                            alt={td(dish.product_name)}
                             loading="lazy"
                           />
                           <div className="dish-card__badges">
                             {toBool(dish.is_featured) && (
                               <span className="badge-pill badge-pill--gold">
-                                <Flame size={11} /> Signature
+                                <Flame size={12} /> {tr('Empfehlung', 'Signature', 'Món đặc sắc')}
                               </span>
                             )}
                             {dish.happy_hour_percent ? (
@@ -307,20 +353,30 @@ export function MenuPage() {
                             ) : null}
                           </div>
                           {outOfStock && (
-                            <div className="dish-card__soldout font-mono">TẠM HẾT HÀNG</div>
+                            <div className="dish-card__soldout">
+                              {tr('AUSVERKAUFT', 'SOLD OUT', 'TẠM HẾT MÓN')}
+                            </div>
                           )}
                         </div>
 
                         <div className="dish-card__body">
-                          <div className="dish-card__meta font-mono">
+                          <div className="dish-card__meta">
                             <span>
                               <Clock size={12} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-                              {dish.prep_time_minutes || 15}p
+                              {tr(
+                                `ca. ${dish.prep_time_minutes || 15} Min.`,
+                                `~${dish.prep_time_minutes || 15} min`,
+                                `Khoảng ${dish.prep_time_minutes || 15} phút`
+                              )}
                             </span>
                             <span>
                               {outOfStock
-                                ? 'Hết phần'
-                                : `Còn ${Math.floor(dish.stock_quantity)} phần`}
+                                ? tr('Ausverkauft', 'Sold out', 'Tạm hết')
+                                : tr(
+                                    `${Math.floor(dish.stock_quantity)} verfügbar`,
+                                    `${Math.floor(dish.stock_quantity)} left`,
+                                    `Còn ${Math.floor(dish.stock_quantity)} phần`
+                                  )}
                             </span>
                           </div>
 
@@ -328,12 +384,17 @@ export function MenuPage() {
                             className="dish-card__title font-display"
                             onClick={() => openDishDetail(dish.product_id)}
                           >
-                            {dish.product_name}
+                            {td(dish.product_name)}
                           </h3>
 
                           <p className="dish-card__desc">
-                            {dish.description ||
-                              'Chế biến trực tiếp từ nguồn nguyên liệu tươi tuyển chọn trong ngày.'}
+                            {dish.description
+                              ? td(dish.description)
+                              : tr(
+                                  'Frisch auf Bestellung aus ausgewählten Tageszutaten zubereitet.',
+                                  'Prepared fresh to order using selected daily ingredients.',
+                                  'Chế biến nóng ngay khi gọi món từ nguồn nguyên liệu tươi tuyển chọn trong ngày.'
+                                )}
                           </p>
 
                           <div className="dish-card__footer">
@@ -355,7 +416,7 @@ export function MenuPage() {
                                   onClick={() =>
                                     updateQuantity(dish.product_id, inCartQty - 1)
                                   }
-                                  aria-label="Giảm"
+                                  aria-label={tr('Menge verringern', 'Decrease quantity', 'Giảm số lượng')}
                                 >
                                   <Minus size={14} />
                                 </button>
@@ -366,12 +427,17 @@ export function MenuPage() {
                                     if (inCartQty < Math.floor(dish.stock_quantity)) {
                                       updateQuantity(dish.product_id, inCartQty + 1);
                                     } else {
-                                      notify('Đã đạt giới hạn số phần còn lại trong kho', {
-                                        kind: 'info',
-                                      });
+                                      notify(
+                                        tr(
+                                          'Maximale Tagesverfügbarkeit erreicht',
+                                          'Maximum daily availability reached',
+                                          'Đã đạt số phần tối đa hiện có trong ngày'
+                                        ),
+                                        { kind: 'info' }
+                                      );
                                     }
                                   }}
-                                  aria-label="Tăng"
+                                  aria-label={tr('Menge erhöhen', 'Increase quantity', 'Tăng số lượng')}
                                 >
                                   <Plus size={14} />
                                 </button>
@@ -383,19 +449,24 @@ export function MenuPage() {
                                 onClick={() => {
                                   const ok = addItem(dish, 1);
                                   if (ok) {
-                                    notify(`Đã thêm ${dish.product_name}`, {
-                                      kind: 'success',
-                                    });
+                                    notify(
+                                      tr(
+                                        `"${td(dish.product_name)}" zur Auswahl hinzugefügt`,
+                                        `Added "${td(dish.product_name)}" to your order`,
+                                        `Đã thêm "${dish.product_name}" vào giỏ món`
+                                      ),
+                                      { kind: 'success' }
+                                    );
                                   }
                                 }}
-                                className="dish-card__add-btn font-mono"
+                                className="dish-card__add-btn"
                               >
-                                <Plus size={14} /> CHỌN MÓN
+                                <Plus size={14} /> {tr('Auswählen', 'Add', 'Chọn món')}
                               </button>
                             )}
                           </div>
                         </div>
-                      </article>
+                      </SpotlightCard>
                     </Reveal>
                   );
                 })}
@@ -405,14 +476,23 @@ export function MenuPage() {
         )}
 
         {items.length > 0 && (
-          <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-            <button
-              type="button"
-              onClick={openCart}
-              className="btn-luxury btn-luxury--gold"
-            >
-              Mở Khay Tuyển Chọn &amp; Đặt Món ({items.reduce((s, i) => s + i.quantity, 0)} món)
-            </button>
+          <div style={{ textAlign: 'center', marginTop: '1.25rem' }}>
+            <StarBorder radius="999px" speedSec={6.5} background="transparent">
+              <button
+                type="button"
+                onClick={openCart}
+                className="btn-luxury btn-luxury--gold"
+              >
+                <ShoppingBag size={16} />
+                <span>
+                  {tr(
+                    `Auswahl öffnen (${items.reduce((s, i) => s + i.quantity, 0)} Gerichte)`,
+                    `View Your Order (${items.reduce((s, i) => s + i.quantity, 0)} items)`,
+                    `Xem giỏ món đã chọn (${items.reduce((s, i) => s + i.quantity, 0)} món)`
+                  )}
+                </span>
+              </button>
+            </StarBorder>
           </div>
         )}
       </div>
@@ -429,52 +509,52 @@ export function MenuPage() {
           display: inline-flex;
           align-items: center;
           gap: 0.4rem;
-          padding: 0.36rem 0.8rem;
+          padding: 0.38rem 0.85rem;
           border-radius: 99px;
-          font-size: 0.75rem;
+          font-size: 0.78rem;
           border: 1px dashed var(--gold-border-strong);
-          background: rgba(200, 164, 107, 0.08);
+          background: rgba(227, 162, 74, 0.1);
           color: var(--gold-200);
           transition: all 0.25s ease;
         }
         .menu-coupon-chip.is-applied {
           border-style: solid;
           background: var(--gold-400);
-          color: #120e0c;
-          font-weight: 600;
+          color: #1a110c;
+          font-weight: 700;
         }
         .menu-filter-sticky {
-          position: sticky;
-          top: var(--header-h);
-          z-index: 50;
-          background: rgba(12, 10, 9, 0.92);
-          backdrop-filter: blur(16px);
-          border-block: 1px solid var(--border-subtle);
-          padding-block: 1rem;
+          position: relative;
+          background: rgba(32, 23, 18, 0.85);
+          backdrop-filter: blur(12px);
+          border-bottom: 1px solid var(--gold-border);
+          padding-block: 1.25rem;
         }
         .menu-filter-inner {
           display: flex;
           flex-direction: column;
-          gap: 0.85rem;
+          gap: 0.9rem;
         }
         .menu-search-box {
           display: flex;
           align-items: center;
-          gap: 0.7rem;
-          padding: 0.7rem 1rem;
+          gap: 0.75rem;
+          padding: 0.78rem 1.15rem;
           border-radius: var(--radius-pill);
-          background: rgba(255, 255, 255, 0.045);
+          background: rgba(255, 248, 238, 0.06);
           border: 1px solid var(--border-strong);
+          transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
         .menu-search-box:focus-within {
-          border-color: var(--gold-400);
+          border-color: var(--gold-300);
+          box-shadow: 0 0 0 3px rgba(227, 162, 74, 0.15);
         }
         .menu-search-box input {
           flex: 1;
           background: transparent;
           border: none;
           outline: none;
-          font-size: 0.92rem;
+          font-size: 0.94rem;
           color: var(--text-primary);
         }
         .menu-subfilters {
@@ -487,45 +567,49 @@ export function MenuPage() {
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
-          padding: 0.38rem 0.85rem;
+          padding: 0.4rem 0.9rem;
           border-radius: 99px;
-          font-size: 0.78rem;
+          font-size: 0.8rem;
+          font-weight: 500;
           border: 1px solid var(--border-subtle);
-          background: rgba(255, 255, 255, 0.025);
+          background: rgba(255, 248, 238, 0.035);
           color: var(--text-secondary);
-          transition: all 0.25s ease;
+          transition: all 0.22s ease;
         }
         .filter-pill:hover,
         .filter-pill.is-active {
-          border-color: var(--gold-400);
-          background: rgba(200, 164, 107, 0.16);
+          border-color: var(--gold-300);
+          background: rgba(227, 162, 74, 0.18);
           color: var(--gold-200);
+          font-weight: 600;
         }
         .menu-cat-rail {
           display: flex;
+          flex-wrap: wrap;
           gap: 0.5rem;
-          overflow-x: auto;
           padding-bottom: 2px;
-          scrollbar-width: none;
-        }
-        .menu-cat-rail::-webkit-scrollbar {
-          display: none;
         }
         .cat-tab {
-          padding: 0.5rem 1.05rem;
+          padding: 0.52rem 1.1rem;
           border-radius: 99px;
-          font-size: 0.82rem;
+          font-size: 0.84rem;
           font-weight: 500;
           white-space: nowrap;
           border: 1px solid var(--border-subtle);
+          background: rgba(255, 248, 238, 0.03);
           color: var(--text-secondary);
-          transition: all 0.25s ease;
+          transition: all 0.22s ease;
+        }
+        .cat-tab:hover {
+          border-color: var(--gold-border-strong);
+          color: var(--text-primary);
         }
         .cat-tab.is-active {
-          background: var(--gold-400);
-          border-color: var(--gold-400);
-          color: #120e0c;
-          font-weight: 600;
+          background: linear-gradient(135deg, var(--gold-200), var(--gold-400));
+          border-color: var(--gold-300);
+          color: #1c120c;
+          font-weight: 700;
+          box-shadow: 0 6px 18px rgba(227, 162, 74, 0.28);
         }
         .menu-cat-heading {
           display: flex;
@@ -536,31 +620,34 @@ export function MenuPage() {
           border-bottom: 1px solid var(--gold-border);
         }
         .menu-cat-heading h2 {
-          font-size: clamp(1.75rem, 2.8vw, 2.4rem);
+          font-size: clamp(1.65rem, 2.6vw, 2.25rem);
           color: var(--gold-200);
         }
         .menu-cat-heading span {
-          font-size: 0.78rem;
-          color: var(--text-muted);
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: var(--gold-300);
         }
         .menu-cards-grid {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
-          gap: 1.65rem;
+          gap: 1.7rem;
         }
         .dish-card {
           height: 100%;
           display: flex;
           flex-direction: column;
           border-radius: var(--radius-md);
-          background: var(--bg-obsidian-card);
-          border: 1px solid var(--border-subtle);
+          background: linear-gradient(165deg, var(--bg-obsidian-elevated) 0%, var(--bg-obsidian-card) 100%);
+          border: 1px solid var(--gold-border);
+          box-shadow: var(--shadow-card);
           overflow: hidden;
-          transition: transform 0.4s var(--ease-luxury), border-color 0.35s ease;
+          transition: transform 0.38s var(--ease-luxury), border-color 0.32s ease, box-shadow 0.32s ease;
         }
         .dish-card:hover {
           transform: translate3d(0, -5px, 0);
-          border-color: var(--gold-border-strong);
+          border-color: var(--gold-300);
+          box-shadow: 0 22px 46px -14px rgba(0, 0, 0, 0.65), 0 0 24px rgba(227, 162, 74, 0.12);
         }
         .dish-card__media {
           aspect-ratio: 16 / 10.5;
@@ -577,15 +664,16 @@ export function MenuPage() {
         .dish-card__soldout {
           position: absolute;
           inset: 0;
-          background: rgba(10, 8, 7, 0.72);
+          background: rgba(16, 11, 8, 0.76);
           display: grid;
           place-items: center;
-          font-size: 0.8rem;
-          letter-spacing: 0.18em;
-          color: #f27483;
+          font-size: 0.82rem;
+          font-weight: 700;
+          letter-spacing: 0.12em;
+          color: #ff9494;
         }
         .dish-card__body {
-          padding: 1.25rem 1.35rem 1.35rem;
+          padding: 1.25rem 1.35rem 1.4rem;
           flex: 1;
           display: flex;
           flex-direction: column;
@@ -593,33 +681,30 @@ export function MenuPage() {
         .dish-card__meta {
           display: flex;
           justify-content: space-between;
-          font-size: 0.72rem;
+          font-size: 0.76rem;
+          font-weight: 500;
           color: var(--text-muted);
         }
         .dish-card__title {
-          font-size: 1.38rem;
-          margin-top: 0.45rem;
-          line-height: 1.22;
+          font-size: 1.28rem;
+          margin-top: 0.48rem;
+          line-height: 1.3;
           cursor: pointer;
           transition: color 0.25s ease;
         }
         .dish-card__title:hover {
-          color: var(--gold-300);
+          color: var(--gold-200);
         }
         .dish-card__desc {
-          margin-top: 0.55rem;
-          font-size: 0.86rem;
+          margin-top: 0.58rem;
+          font-size: 0.88rem;
           color: var(--text-secondary);
-          line-height: 1.6;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
+          line-height: 1.65;
           flex: 1;
         }
         .dish-card__footer {
           margin-top: 1.15rem;
-          padding-top: 0.9rem;
+          padding-top: 0.92rem;
           border-top: 1px solid var(--border-subtle);
           display: flex;
           align-items: center;
@@ -627,13 +712,13 @@ export function MenuPage() {
           gap: 0.75rem;
         }
         .dish-card__price {
-          font-size: 1.02rem;
-          font-weight: 600;
+          font-size: 1.06rem;
+          font-weight: 700;
           color: var(--gold-300);
         }
         .dish-card__old-price {
           display: block;
-          font-size: 0.76rem;
+          font-size: 0.78rem;
           color: var(--text-muted);
           text-decoration: line-through;
         }
@@ -641,18 +726,18 @@ export function MenuPage() {
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
-          padding: 0.48rem 0.9rem;
+          padding: 0.5rem 0.98rem;
           border-radius: 99px;
           border: 1px solid var(--gold-border-strong);
-          background: rgba(200, 164, 107, 0.1);
+          background: rgba(227, 162, 74, 0.14);
           color: var(--gold-200);
-          font-size: 0.73rem;
-          letter-spacing: 0.1em;
-          transition: all 0.25s ease;
+          font-size: 0.8rem;
+          font-weight: 600;
+          transition: all 0.22s ease;
         }
         .dish-card__add-btn:hover:not(:disabled) {
-          background: var(--gold-400);
-          color: #120e0c;
+          background: linear-gradient(135deg, var(--gold-200), var(--gold-400));
+          color: #1c120c;
         }
         .dish-card__add-btn:disabled {
           opacity: 0.4;
@@ -662,12 +747,12 @@ export function MenuPage() {
           display: inline-flex;
           align-items: center;
           gap: 0.65rem;
-          padding: 0.38rem 0.75rem;
+          padding: 0.4rem 0.78rem;
           border-radius: 99px;
           background: var(--gold-400);
-          color: #120e0c;
+          color: #1a110c;
           font-weight: 700;
-          font-size: 0.82rem;
+          font-size: 0.84rem;
         }
 
         @media (max-width: 1024px) {

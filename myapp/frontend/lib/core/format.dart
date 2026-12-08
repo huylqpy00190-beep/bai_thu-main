@@ -1,10 +1,24 @@
 import 'package:intl/intl.dart';
+import 'app_i18n.dart';
 
-final _money = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
-final _date = DateFormat('dd/MM/yyyy');
-final _dateTime = DateFormat('dd/MM/yyyy HH:mm');
+final NumberFormat _euroDe = NumberFormat.currency(
+  locale: 'de_DE',
+  symbol: '€',
+  decimalDigits: 2,
+);
+final DateFormat _dateSlash = DateFormat('dd/MM/yyyy');
+final DateFormat _dateDot = DateFormat('dd.MM.yyyy');
+final DateFormat _dateTimeSlash = DateFormat('dd/MM/yyyy HH:mm');
+final DateFormat _dateTimeDot = DateFormat('dd.MM.yyyy HH:mm');
 
-String formatMoney(Object? value) =>
-    _money.format(num.tryParse('${value ?? 0}') ?? 0);
-String formatDate(DateTime value) => _date.format(value);
-String formatDateTime(DateTime value) => _dateTime.format(value);
+String formatMoney(Object? value) => _euroDe
+    .format(num.tryParse('${value ?? 0}') ?? 0)
+    .replaceAll('\u00A0', ' ');
+
+String formatDate(DateTime value) =>
+    (AppI18n.instance.value == AppLang.de ? _dateDot : _dateSlash)
+        .format(value);
+
+String formatDateTime(DateTime value) =>
+    (AppI18n.instance.value == AppLang.de ? _dateTimeDot : _dateTimeSlash)
+        .format(value);

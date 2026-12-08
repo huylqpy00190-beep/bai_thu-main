@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 import '../core/format.dart';
 import '../widgets/common/app_ui.dart';
@@ -82,20 +83,16 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   String _formatCompactMoney(double value) {
-    if (value <= 0) return '0';
-    if (value >= 1000000000) {
-      final v = value / 1000000000;
-      return '${v.toStringAsFixed(v >= 10 ? 0 : 1)}tỷ';
-    }
+    if (value <= 0) return '0 €';
     if (value >= 1000000) {
       final v = value / 1000000;
-      return '${v.toStringAsFixed(v >= 10 ? 0 : 1)}tr';
+      return '${v.toStringAsFixed(v >= 10 ? 0 : 1)}M €';
     }
     if (value >= 1000) {
       final v = value / 1000;
-      return '${v.toStringAsFixed(0)}k';
+      return '${v.toStringAsFixed(v >= 10 ? 0 : 1)}k €';
     }
-    return value.toStringAsFixed(0);
+    return '${value.toStringAsFixed(0)} €';
   }
 
   bool _isTruthy(dynamic value) =>
@@ -234,9 +231,12 @@ class _DashboardPageState extends State<DashboardPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 AppPageHeader(
-                  title: 'Tổng quan kinh doanh',
-                  subtitle:
-                      'Theo dõi doanh thu, đơn hàng, bàn phục vụ và món bán chạy theo thời gian thực',
+                  title: td('Tổng quan kinh doanh'),
+                  subtitle: tr(
+                    'Umsatz (€), Bestellungen, Tischauslastung und Bestseller in Echtzeit verfolgen',
+                    'Track revenue (€), orders, active tables, and best-selling items in real time',
+                    'Theo dõi doanh thu, đơn hàng, bàn phục vụ và món bán chạy theo thời gian thực',
+                  ),
                   icon: Icons.dashboard_rounded,
                   hideTitleOnMobile: true,
                 ),
@@ -352,7 +352,7 @@ class _DashboardPageState extends State<DashboardPage> {
             },
           ),
           AppSecondaryButton(
-            label: 'Làm mới',
+            label: td('Làm mới'),
             icon: Icons.refresh_rounded,
             minHeight: AppSpacing.minTouchTarget,
             onPressed: loading ? null : load,
@@ -408,9 +408,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
-                      'Doanh thu thuần',
-                      style: TextStyle(
+                    Text(
+                      tr('Nettoumsatz', 'Net Revenue', 'Doanh thu thuần'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -418,7 +418,11 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Tổng hóa đơn đã hoàn tất trong kỳ',
+                      tr(
+                        'Summe abgeschlossener Rechnungen im Zeitraum',
+                        'Total completed invoices in selected period',
+                        'Tổng hóa đơn đã hoàn tất trong kỳ',
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -454,13 +458,21 @@ class _DashboardPageState extends State<DashboardPage> {
             runSpacing: AppSpacing.xs + 2,
             children: <Widget>[
               AppStatusChip(
-                label: '$ordersCount đơn hoàn tất',
+                label: tr(
+                  '$ordersCount bezahlte Rechnungen',
+                  '$ordersCount completed orders',
+                  '$ordersCount đơn hoàn tất',
+                ),
                 icon: Icons.receipt_long_rounded,
                 color: Colors.white,
                 backgroundColor: Colors.white.withValues(alpha: 0.16),
               ),
               AppStatusChip(
-                label: 'TB $avgOrder / đơn',
+                label: tr(
+                  'Ø $avgOrder / Bon',
+                  'Avg $avgOrder / order',
+                  'TB $avgOrder / đơn',
+                ),
                 icon: Icons.trending_up_rounded,
                 color: const Color(0xFFA7F3D0),
                 backgroundColor: Colors.white.withValues(alpha: 0.16),
@@ -480,38 +492,45 @@ class _DashboardPageState extends State<DashboardPage> {
     final d = snap.summary;
     final cards = <Widget>[
       KpiCard(
-        title: 'Đơn hoàn tất',
+        title: tr('Abgeschlossene Bons', 'Completed Orders', 'Đơn hoàn tất'),
         value: '${d['orders'] ?? 0}',
         icon: Icons.receipt_long_outlined,
         color: AppColors.primary,
-        caption: 'Hóa đơn đã thu tiền',
+        caption: tr('Bezahlte Rechnungen', 'Paid invoices', 'Hóa đơn đã thu tiền'),
         compact: isMobile,
       ),
       if (snap.totalTables != null && snap.occupiedTables != null)
         KpiCard(
-          title: 'Bàn đang dùng',
+          title: tr('Belegte Tische', 'Occupied Tables', 'Bàn đang dùng'),
           value: '${snap.occupiedTables}/${snap.totalTables}',
           icon: Icons.table_restaurant_outlined,
           color: AppColors.tableOccupied,
-          caption:
-              '${math.max(0, snap.totalTables! - snap.occupiedTables!)} bàn đang trống',
+          caption: tr(
+            '${math.max(0, snap.totalTables! - snap.occupiedTables!)} Tische frei',
+            '${math.max(0, snap.totalTables! - snap.occupiedTables!)} tables free',
+            '${math.max(0, snap.totalTables! - snap.occupiedTables!)} bàn đang trống',
+          ),
           compact: isMobile,
         ),
       if (snap.totalProducts != null)
         KpiCard(
-          title: 'Sản phẩm',
+          title: tr('Speisen & Artikel', 'Menu Items', 'Sản phẩm'),
           value: '${snap.activeProducts ?? snap.totalProducts}',
           icon: Icons.restaurant_menu_outlined,
           color: AppColors.info,
-          caption: 'Trên tổng ${snap.totalProducts} món',
+          caption: tr(
+            'Von insgesamt ${snap.totalProducts} Artikeln',
+            'Out of ${snap.totalProducts} total items',
+            'Trên tổng ${snap.totalProducts} món',
+          ),
           compact: isMobile,
         ),
       KpiCard(
-        title: 'Khách hàng',
+        title: tr('Gäste & Kunden', 'Customers', 'Khách hàng'),
         value: '${d['customers'] ?? 0}',
         icon: Icons.people_outline_rounded,
         color: AppColors.tableReserved,
-        caption: 'Lưu trên hệ thống',
+        caption: tr('Im System gespeichert', 'Saved in system', 'Lưu trên hệ thống'),
         compact: isMobile,
       ),
     ];
@@ -544,7 +563,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final maxYVal = spots.isEmpty
         ? 0.0
         : spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
-    final chartMaxY = maxYVal <= 0 ? 100000.0 : maxYVal * 1.18;
+    final chartMaxY = maxYVal <= 0 ? 100.0 : maxYVal * 1.18;
     final xInterval = daily.length > 10
         ? 3.0
         : daily.length > 6
@@ -563,8 +582,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 icon: Icons.show_chart_rounded,
                 iconColor: AppColors.primaryDark,
                 iconBg: AppColors.primarySoft,
-                title: 'Biểu đồ doanh thu theo ngày',
-                subtitle: 'Xu hướng doanh thu các đơn hoàn tất trong kỳ',
+                title: tr('Täglicher Umsatzverlauf', 'Daily Revenue Trend', 'Biểu đồ doanh thu theo ngày'),
+                subtitle: tr(
+                  'Umsatzentwicklung abgeschlossener Bestellungen (€)',
+                  'Revenue trend of completed orders (€)',
+                  'Xu hướng doanh thu các đơn hoàn tất trong kỳ',
+                ),
               ),
               const SizedBox(height: AppSpacing.lg - 4),
               Expanded(
@@ -747,14 +770,16 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox(width: AppSpacing.sm + 2),
               Expanded(
                 child: Text(
-                  '${item['name'] ?? ''}',
+                  td(item['name']),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.cardTitle.copyWith(fontSize: 13.5),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              AppStatusChip.count('$qtyLabel phần'),
+              AppStatusChip.count(
+                tr('$qtyLabel×', '$qtyLabel sold', '$qtyLabel phần'),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs + 2),
@@ -777,8 +802,12 @@ class _DashboardPageState extends State<DashboardPage> {
       icon: Icons.local_fire_department_rounded,
       iconColor: AppColors.warning,
       iconBg: AppColors.warningBg,
-      title: 'Top món bán chạy',
-      subtitle: 'Xếp hạng theo số lượng phần đã bán',
+      title: tr('Beliebteste Gerichte', 'Top Selling Dishes', 'Top món bán chạy'),
+      subtitle: tr(
+        'Rangliste nach verkauften Portionen',
+        'Ranked by quantity sold',
+        'Xếp hạng theo số lượng phần đã bán',
+      ),
     );
 
     if (compact) {
@@ -861,9 +890,15 @@ class _DashboardPageState extends State<DashboardPage> {
               icon: Icons.history_rounded,
               iconColor: AppColors.info,
               iconBg: AppColors.infoBg,
-              title: 'Hoạt động gần đây',
-              subtitle: 'Các đơn hàng phát sinh mới nhất trong khoảng đã chọn',
-              trailing: AppStatusChip.count('${orders.length} đơn'),
+              title: tr('Letzte Aktivitäten', 'Recent Activity', 'Hoạt động gần đây'),
+              subtitle: tr(
+                'Neueste Bestellungen im gewählten Zeitraum',
+                'Latest orders in selected period',
+                'Các đơn hàng phát sinh mới nhất trong khoảng đã chọn',
+              ),
+              trailing: AppStatusChip.count(
+                tr('${orders.length} Bons', '${orders.length} orders', '${orders.length} đơn'),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             if (orders.isEmpty)
@@ -978,9 +1013,15 @@ class _DashboardPageState extends State<DashboardPage> {
               icon: Icons.calendar_today_rounded,
               iconColor: AppColors.success,
               iconBg: AppColors.successBg,
-              title: 'Chi tiết doanh thu theo ngày',
-              subtitle: 'Tổng hợp doanh thu các đơn hoàn tất từng ngày',
-              trailing: AppStatusChip.count('${daily.length} ngày'),
+              title: tr('Tagesumsatz im Detail', 'Daily Revenue Breakdown', 'Chi tiết doanh thu theo ngày'),
+              subtitle: tr(
+                'Tägliche Zusammenfassung bezahlter Rechnungen (€)',
+                'Daily summary of completed orders (€)',
+                'Tổng hợp doanh thu các đơn hoàn tất từng ngày',
+              ),
+              trailing: AppStatusChip.count(
+                tr('${daily.length} Tage', '${daily.length} days', '${daily.length} ngày'),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             if (daily.isEmpty)

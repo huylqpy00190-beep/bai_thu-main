@@ -24,9 +24,14 @@ class _EmployeesPageState extends State<EmployeesPage> {
     load();
   }
 
+  final ScrollController _hEmpScrollCtrl = ScrollController();
+  final ScrollController _vEmpScrollCtrl = ScrollController();
+
   @override
   void dispose() {
     search.dispose();
+    _hEmpScrollCtrl.dispose();
+    _vEmpScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -515,13 +520,20 @@ class _EmployeesPageState extends State<EmployeesPage> {
                     )
                   : Builder(
                       builder: (_) {
-                        final horizontalTable = SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minWidth: (box.maxWidth - 48).clamp(0.0, 960.0),
-                            ),
-                            child: DataTable(
+                        final horizontalTable = Scrollbar(
+                          controller: _hEmpScrollCtrl,
+                          thumbVisibility: true,
+                          notificationPredicate: (ScrollNotification n) =>
+                              n.metrics.axis == Axis.horizontal,
+                          child: SingleChildScrollView(
+                            controller: _hEmpScrollCtrl,
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: (box.maxWidth - 48).clamp(0.0, 4000.0),
+                              ),
+                              child: DataTable(
                               headingRowColor: WidgetStateProperty.all(
                                 AppTheme.surfaceAlt,
                               ),
@@ -643,9 +655,17 @@ class _EmployeesPageState extends State<EmployeesPage> {
                               ],
                             ),
                           ),
+                          ),
                         );
                         if (useScrollLayout) return horizontalTable;
-                        return SingleChildScrollView(child: horizontalTable);
+                        return Scrollbar(
+                          controller: _vEmpScrollCtrl,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _vEmpScrollCtrl,
+                            child: horizontalTable,
+                          ),
+                        );
                       },
                     ),
         );

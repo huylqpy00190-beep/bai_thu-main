@@ -1,23 +1,51 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { Reveal } from '../components/ui/Reveal';
+import {
+  EmberParticles,
+  ShinyText,
+  SoftAurora,
+  SpotlightCard,
+  StarBorder,
+} from '../components/motion/HearthMotion';
 import { ApiService } from '../services/api';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export function ContactPage() {
   const [searchParams] = useSearchParams();
   const { store } = useStore();
   const { notify } = useToast();
+  const { lang, tr, td } = useLanguage();
+
+  const defaultSubjects = {
+    de: 'Anfrage für private Feier / Firmenveranstaltung',
+    en: 'Private Dining / Family & Corporate Event Inquiry',
+    vi: 'Tư vấn đặt tiệc riêng / Sự kiện gia đình & công ty',
+  };
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState(
-    () => searchParams.get('subject')?.replace(/\+/g, ' ') || 'Tư vấn Đặt tiệc riêng / Sự kiện VIP'
+    () => searchParams.get('subject')?.replace(/\+/g, ' ') || defaultSubjects[lang]
   );
+
+  useEffect(() => {
+    setSubject((prev) => {
+      if (
+        prev === defaultSubjects.de ||
+        prev === defaultSubjects.en ||
+        prev === defaultSubjects.vi
+      ) {
+        return defaultSubjects[lang];
+      }
+      return prev;
+    });
+  }, [lang]);
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -26,16 +54,32 @@ export function ContactPage() {
   const validate = () => {
     const err: Record<string, string> = {};
     if (fullName.trim().length < 2) {
-      err.fullName = 'Vui lòng nhập họ và tên (tối thiểu 2 ký tự).';
+      err.fullName = tr(
+        'Bitte geben Sie Ihren Namen ein (mind. 2 Zeichen).',
+        'Please enter your full name (at least 2 characters).',
+        'Vui lòng nhập họ và tên của bạn (ít nhất 2 ký tự).'
+      );
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      err.email = 'Vui lòng nhập địa chỉ Email hợp lệ.';
+      err.email = tr(
+        'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
+        'Please enter a valid email address.',
+        'Vui lòng nhập địa chỉ Email hợp lệ.'
+      );
     }
     if (phone.trim() && !/^\+?[0-9() .-]{8,20}$/.test(phone.trim())) {
-      err.phone = 'Số điện thoại chưa đúng định dạng.';
+      err.phone = tr(
+        'Ungültige Telefonnummer.',
+        'Invalid phone number format.',
+        'Số điện thoại chưa đúng định dạng.'
+      );
     }
     if (message.trim().length < 10) {
-      err.message = 'Vui lòng nhập nội dung chi tiết (tối thiểu 10 ký tự).';
+      err.message = tr(
+        'Bitte geben Sie eine Nachricht ein (mind. 10 Zeichen).',
+        'Please enter a detailed message (at least 10 characters).',
+        'Vui lòng nhập nội dung chi tiết (ít nhất 10 ký tự).'
+      );
     }
     setErrors(err);
     return Object.keys(err).length === 0;
@@ -44,7 +88,10 @@ export function ContactPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) {
-      notify('Vui lòng kiểm tra lại các trường thông tin', { kind: 'error' });
+      notify(
+        tr('Bitte überprüfen Sie Ihre Angaben', 'Please check required fields', 'Vui lòng kiểm tra lại các thông tin cần thiết'),
+        { kind: 'error' }
+      );
       return;
     }
 
@@ -54,7 +101,7 @@ export function ContactPage() {
         full_name: fullName.trim(),
         phone: phone.trim() || undefined,
         email: email.trim(),
-        subject: subject.trim() || 'Liên hệ từ Website',
+        subject: subject.trim() || tr('Website-Anfrage', 'Website Inquiry', 'Liên hệ từ Website'),
         message: message.trim(),
       });
       setSentMessage(res.message);
@@ -62,12 +109,21 @@ export function ContactPage() {
       setPhone('');
       setEmail('');
       setMessage('');
-      notify('Đã gửi liên hệ thành công!', { kind: 'success' });
+      notify(
+        tr('Nachricht erfolgreich gesendet!', 'Message sent to restaurant!', 'Đã gửi lời nhắn tới nhà hàng!'),
+        { kind: 'success' }
+      );
     } catch (err) {
-      notify('Không gửi được tin nhắn', {
-        kind: 'error',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
-      });
+      notify(
+        tr('Nachricht konnte nicht gesendet werden', 'Could not send message', 'Chưa gửi được lời nhắn'),
+        {
+          kind: 'error',
+          description:
+            err instanceof Error
+              ? err.message
+              : tr('Bitte versuchen Sie es gleich erneut.', 'Please try again shortly.', 'Vui lòng thử lại sau ít giây.'),
+        }
+      );
     } finally {
       setSubmitting(false);
     }
@@ -78,34 +134,55 @@ export function ContactPage() {
   )}`;
 
   return (
-    <div style={{ paddingTop: 'calc(var(--header-h) + 2.5rem)', paddingBottom: '5rem' }}>
-      <div className="container">
-        <SectionHeading
-          as="h1"
-          eyebrow="Concierge & Private Events"
-          titleLines={['Kết Nối Cùng Đội Ngũ', `Quản Gia ${store.store_name}`]}
-          subtitle="Liên hệ đặt phòng tiệc riêng VIP, sự kiện doanh nghiệp, hợp tác truyền thông hoặc đóng góp ý kiến trải nghiệm."
-        />
+    <div style={{ paddingBottom: '5rem' }}>
+      {/* Warm Ambient Banner with Soft Hearth Aurora & Gentle Embers */}
+      <section className="page-ambient-banner">
+        <SoftAurora intensity={0.56} />
+        <EmberParticles count={14} />
+        <div className="container" style={{ position: 'relative', zIndex: 2 }}>
+          <SectionHeading
+            as="h1"
+            eyebrow={tr('Kontakt & Private Veranstaltungen', 'Contact & Private Dining', 'Liên hệ & Đặt tiệc riêng')}
+            titleLines={(() => {
+              const brandNbsp = (store.store_name || "L'Âme & Lửa").replace(/ /g, '\u00A0');
+              return lang === 'de'
+                ? ['Persönlicher\u00A0Kontakt', `mit unserem Team bei\u00A0${brandNbsp}`]
+                : lang === 'en'
+                  ? ['Connect with Our Host\u00A0Team', `at ${brandNbsp}`]
+                  : ['Trò\u00A0Chuyện Cùng Đội\u00A0Ngũ', `Lễ\u00A0Tân ${brandNbsp}`];
+            })()}
+            subtitle={tr(
+              'Planen Sie eine private Familien- oder Firmenfeier, wünschen Sie ein individuelles Menü oder möchten Sie uns Feedback senden — wir sind gerne für Sie da.',
+              'Inquire about private dining salons for family or corporate gatherings, request a tailored menu, or share feedback with our team.',
+              'Liên hệ đặt phòng tiệc riêng cho gia đình hoặc công ty, yêu cầu thực đơn thiết kế theo nhu cầu hay gửi góp ý để nhà hàng phục vụ bạn ngày một tốt hơn.'
+            )}
+          />
+        </div>
+      </section>
 
+      <div className="container">
         <div className="contact-grid">
-          {/* Left: Direct Coordinates & Dark Map */}
+          {/* Left: Direct Coordinates & Warm Map */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             <Reveal>
-              <div className="contact-info-card">
+              <SpotlightCard className="contact-info-card">
                 <div className="contact-info-row">
                   <span className="contact-info-icon">
                     <MapPin size={18} />
                   </span>
                   <div>
-                    <span className="font-mono">ĐỊA CHỈ NHÀ HÀNG</span>
-                    <strong>{store.address}</strong>
+                    <span className="contact-info-label">
+                      {tr('ADRESSE DES RESTAURANTS', 'RESTAURANT ADDRESS', 'ĐỊA CHỈ NHÀ HÀNG')}
+                    </span>
+                    <strong>{td(store.address)}</strong>
                     <a
                       href={mapSearchUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="contact-ext-link font-mono"
+                      className="contact-ext-link"
                     >
-                      MỞ CHỈ ĐƯỜNG GOOGLE MAPS <ExternalLink size={12} />
+                      {tr('Route in Google Maps öffnen', 'Open directions in Google Maps', 'Mở chỉ đường trên Google Maps')}{' '}
+                      <ExternalLink size={12} />
                     </a>
                   </div>
                 </div>
@@ -115,11 +192,15 @@ export function ContactPage() {
                     <Phone size={18} />
                   </span>
                   <div>
-                    <span className="font-mono">HOTLINE LỄ TÂN &amp; VIP</span>
+                    <span className="contact-info-label">
+                      {tr('TELEFON & RESERVIERUNG', 'RECEPTION & RESERVATIONS', 'ĐIỆN THOẠI LỄ TÂN & ĐẶT BÀN')}
+                    </span>
                     <strong>
                       <a href={`tel:${store.phone.replace(/\s+/g, '')}`}>{store.phone}</a>
                     </strong>
-                    <small>Hỗ trợ trực tiếp 09:30 – 23:00 mỗi ngày</small>
+                    <small>
+                      {tr('Täglich erreichbar von 09:30 – 23:00 Uhr', 'Available daily 09:30 – 23:00', 'Đón nghe điện thoại từ 09:30 – 23:00 mỗi ngày')}
+                    </small>
                   </div>
                 </div>
 
@@ -128,11 +209,15 @@ export function ContactPage() {
                     <Mail size={18} />
                   </span>
                   <div>
-                    <span className="font-mono">EMAIL QUẢN GIA</span>
+                    <span className="contact-info-label">
+                      {tr('E-MAIL & PRIVATE EVENTS', 'EVENTS & SUPPORT EMAIL', 'EMAIL ĐẶT TIỆC & HỖ TRỢ')}
+                    </span>
                     <strong>
                       <a href={`mailto:${store.email}`}>{store.email}</a>
                     </strong>
-                    <small>Phản hồi yêu cầu đặt tiệc trong vòng 2 giờ làm việc</small>
+                    <small>
+                      {tr('Antwort innerhalb von 2 Geschäftsstunden', 'Replies within 2 business hours', 'Phản hồi yêu cầu đặt tiệc trong vòng 2 giờ làm việc')}
+                    </small>
                   </div>
                 </div>
 
@@ -141,42 +226,49 @@ export function ContactPage() {
                     <Clock size={18} />
                   </span>
                   <div>
-                    <span className="font-mono">GIỜ PHỤC VỤ</span>
-                    <strong>{store.opening_hours}</strong>
+                    <span className="contact-info-label">
+                      {tr('ÖFFNUNGSZEITEN', 'OPENING HOURS', 'KHUNG GIỜ MỞ CỬA')}
+                    </span>
+                    <strong>{td(store.opening_hours)}</strong>
                   </div>
                 </div>
-              </div>
+              </SpotlightCard>
             </Reveal>
 
             <Reveal delayMs={120}>
-              <a
-                href={mapSearchUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="contact-map-frame"
-                data-cursor="Chỉ đường"
-                aria-label={`Mở bản đồ Google Maps tới ${store.address}`}
-              >
+              <SpotlightCard className="contact-map-spotlight" style={{ borderRadius: 'var(--radius-lg)' }}>
+                <a
+                  href={mapSearchUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="contact-map-frame"
+                  data-cursor={tr('Route öffnen', 'Directions', 'Chỉ đường')}
+                  aria-label={tr(
+                    `Google-Maps-Route zu ${td(store.address)} öffnen`,
+                    `Open Google Maps directions to ${td(store.address)}`,
+                    `Mở bản đồ Google Maps tới ${store.address}`
+                  )}
+                >
                 <svg
                   viewBox="0 0 620 290"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
                   className="contact-map-svg"
                 >
-                  <rect width="620" height="290" fill="#120F0D" />
+                  <rect width="620" height="290" fill="#1C140F" />
                   {/* Saigon River Curve */}
                   <path
                     d="M510 0 C535 90, 565 180, 620 265 L620 0 Z"
-                    fill="rgba(200, 164, 107, 0.06)"
+                    fill="rgba(227, 162, 74, 0.08)"
                   />
                   <path
                     d="M506 0 C531 90, 561 180, 620 268"
-                    stroke="rgba(200, 164, 107, 0.28)"
+                    stroke="rgba(242, 196, 120, 0.34)"
                     strokeWidth="1.5"
                     strokeDasharray="4 4"
                   />
-                  {/* Architectural Street Grid - District 1 */}
-                  <g stroke="rgba(246, 241, 233, 0.09)" strokeWidth="1">
+                  {/* Street Grid - District 1 */}
+                  <g stroke="rgba(252, 247, 240, 0.1)" strokeWidth="1">
                     <line x1="0" y1="58" x2="530" y2="58" />
                     <line x1="0" y1="118" x2="548" y2="118" />
                     <line x1="0" y1="184" x2="572" y2="184" />
@@ -188,17 +280,25 @@ export function ContactPage() {
                   {/* Highlighted Boulevards: Đồng Khởi & Nguyễn Huệ */}
                   <path
                     d="M275 0 L318 290"
-                    stroke="rgba(200, 164, 107, 0.48)"
+                    stroke="rgba(242, 196, 120, 0.42)"
                     strokeWidth="3.5"
                   />
                   <path
+                    d="M275 0 L318 290"
+                    stroke="#FFE2A8"
+                    strokeWidth="2.2"
+                    strokeDasharray="10 18"
+                    strokeLinecap="round"
+                    className="map-boulevard-flow"
+                  />
+                  <path
                     d="M195 0 L245 290"
-                    stroke="rgba(246, 241, 233, 0.18)"
+                    stroke="rgba(252, 247, 240, 0.2)"
                     strokeWidth="5"
                   />
                   <path
                     d="M40 152 L555 132"
-                    stroke="rgba(200, 164, 107, 0.25)"
+                    stroke="rgba(227, 162, 74, 0.28)"
                     strokeWidth="2.5"
                   />
 
@@ -206,121 +306,135 @@ export function ContactPage() {
                   <text
                     x="312"
                     y="96"
-                    fill="rgba(223, 194, 145, 0.8)"
+                    fill="rgba(251, 226, 180, 0.88)"
                     fontSize="10"
-                    fontFamily="JetBrains Mono, monospace"
-                    letterSpacing="2"
+                    fontWeight="600"
+                    fontFamily="Be Vietnam Pro, sans-serif"
+                    letterSpacing="1.5"
                   >
-                    ĐỒNG KHỞI BLVD
+                    {tr('ĐỒNG-KHỞI-STRASSE', 'DONG KHOI STREET', 'ĐƯỜNG ĐỒNG KHỞI')}
                   </text>
                   <text
-                    x="118"
+                    x="108"
                     y="214"
-                    fill="rgba(246, 241, 233, 0.38)"
+                    fill="rgba(252, 247, 240, 0.44)"
                     fontSize="9.5"
-                    fontFamily="JetBrains Mono, monospace"
-                    letterSpacing="1.5"
+                    fontFamily="Be Vietnam Pro, sans-serif"
+                    letterSpacing="1.2"
                   >
-                    PHỐ ĐI BỘ NGUYỄN HUỆ
+                    {tr('FUSSGÄNGERZONE NGUYỄN HUỆ', 'NGUYEN HUE WALKING ST.', 'PHỐ ĐI BỘ NGUYỄN HUỆ')}
                   </text>
                   <text
-                    x="62"
+                    x="58"
                     y="142"
-                    fill="rgba(246, 241, 233, 0.38)"
+                    fill="rgba(252, 247, 240, 0.44)"
                     fontSize="9.5"
-                    fontFamily="JetBrains Mono, monospace"
-                    letterSpacing="1.5"
+                    fontFamily="Be Vietnam Pro, sans-serif"
+                    letterSpacing="1.2"
                   >
-                    ĐẠI LỘ LÊ LỢI
+                    {tr('LÊ-LỢI-BOULEVARD', 'LE LOI BOULEVARD', 'ĐẠI LỘ LÊ LỢI')}
                   </text>
                   <text
-                    x="528"
+                    x="522"
                     y="64"
-                    fill="rgba(200, 164, 107, 0.45)"
+                    fill="rgba(242, 196, 120, 0.55)"
                     fontSize="9"
-                    fontFamily="JetBrains Mono, monospace"
-                    letterSpacing="1.5"
+                    fontFamily="Be Vietnam Pro, sans-serif"
+                    letterSpacing="1.2"
                   >
-                    SÔNG SÀI GÒN
+                    {tr('SAIGON-FLUSS', 'SAIGON RIVER', 'SÔNG SÀI GÒN')}
                   </text>
 
                   {/* Opera House Landmark Dot */}
-                  <circle cx="290" cy="108" r="3.5" fill="rgba(246, 241, 233, 0.45)" />
+                  <circle cx="290" cy="108" r="3.5" fill="rgba(252, 247, 240, 0.55)" />
                   <text
-                    x="166"
+                    x="170"
                     y="111"
-                    fill="rgba(246, 241, 233, 0.5)"
-                    fontSize="9"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fill="rgba(252, 247, 240, 0.58)"
+                    fontSize="9.5"
+                    fontFamily="Be Vietnam Pro, sans-serif"
                   >
-                    Nhà Hát Thành Phố
+                    {tr('Opernhaus Saigon', 'City Opera House', 'Nhà hát Thành phố')}
                   </text>
 
-                  {/* Restaurant Pulsing Beacon at 88 Đồng Khởi */}
+                  {/* Restaurant Pulsing Dual-Ring Beacon at 88 Đồng Khởi */}
                   <circle
                     cx="299"
                     cy="158"
-                    r="24"
-                    fill="rgba(200, 164, 107, 0.14)"
+                    r="28"
+                    fill="none"
+                    stroke="rgba(242, 196, 120, 0.42)"
+                    strokeWidth="1.2"
+                    className="map-pin-pulse map-pin-pulse--outer"
+                  />
+                  <circle
+                    cx="299"
+                    cy="158"
+                    r="22"
+                    fill="rgba(227, 162, 74, 0.22)"
                     className="map-pin-pulse"
                   />
                   <circle
                     cx="299"
                     cy="158"
                     r="12"
-                    fill="rgba(122, 26, 40, 0.85)"
-                    stroke="#DFC291"
-                    strokeWidth="1.5"
+                    fill="rgba(212, 85, 59, 0.92)"
+                    stroke="#FBE2B4"
+                    strokeWidth="1.6"
                   />
-                  <circle cx="299" cy="158" r="4" fill="#F6F1E9" />
+                  <circle cx="299" cy="158" r="4" fill="#FCF7F0" />
 
                   {/* Pin Callout */}
                   <g transform="translate(318, 136)">
                     <rect
-                      width="176"
-                      height="44"
-                      rx="8"
-                      fill="rgba(20, 16, 14, 0.94)"
-                      stroke="rgba(200, 164, 107, 0.65)"
+                      width="180"
+                      height="46"
+                      rx="10"
+                      fill="rgba(28, 20, 15, 0.95)"
+                      stroke="rgba(242, 196, 120, 0.68)"
                     />
                     <text
-                      x="12"
-                      y="18"
-                      fill="#F6F1E9"
+                      x="13"
+                      y="19"
+                      fill="#FCF7F0"
                       fontSize="12"
                       fontWeight="600"
-                      fontFamily="Cormorant Garamond, Georgia, serif"
+                      fontFamily="Playfair Display, Georgia, serif"
                     >
                       {store.store_name}
                     </text>
                     <text
-                      x="12"
-                      y="33"
-                      fill="#C8A46B"
+                      x="13"
+                      y="35"
+                      fill="#F2C478"
                       fontSize="9.5"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontWeight="600"
+                      fontFamily="Be Vietnam Pro, sans-serif"
                     >
-                      88 ĐỒNG KHỞI • QUẬN 1
+                      {tr('88 ĐỒNG KHỞI • BEZIRK 1', '88 DONG KHOI • DISTRICT 1', '88 ĐỒNG KHỞI • QUẬN 1')}
                     </text>
                   </g>
                 </svg>
 
-                <div className="contact-map-bar font-mono">
-                  <span>10°46&apos;35&quot;N • 106°42&apos;11&quot;E</span>
-                  <span>CHẠM MỞ GOOGLE MAPS ↗</span>
+                <div className="contact-map-bar">
+                  <span>{tr('Zentrum • Standortkarte', 'City Center • Location Map', 'Trung tâm Bến Nghé, Quận 1')}</span>
+                  <span>{tr('Route öffnen ↗', 'Open Directions ↗', 'Chạm mở bản đồ chỉ đường ↗')}</span>
                 </div>
-              </a>
+                </a>
+              </SpotlightCard>
             </Reveal>
           </div>
 
           {/* Right: Validated Contact Form Connected to MySQL */}
           <Reveal delayMs={140}>
-            <div className="contact-form-card">
-              <span className="font-mono" style={{ fontSize: '0.72rem', letterSpacing: '0.18em', color: 'var(--gold-400)' }}>
-                GỬI THÔNG ĐIỆP TRỰC TUYẾN
+            <SpotlightCard className="contact-form-card">
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--gold-300)', textTransform: 'uppercase' }}>
+                <ShinyText speedSec={5.2}>
+                  {tr('Online-Nachricht senden', 'Send Online Inquiry', 'Gửi lời nhắn trực tuyến')}
+                </ShinyText>
               </span>
-              <h2 className="font-display" style={{ fontSize: '1.95rem', marginTop: '0.35rem' }}>
-                Yêu Cầu Tư Vấn &amp; Đặt Tiệc Riêng
+              <h2 className="font-display" style={{ fontSize: '1.82rem', marginTop: '0.35rem' }}>
+                {tr('Beratung & private Feier\u00A0anfragen', 'Private Dining & Event\u00A0Inquiry', 'Yêu Cầu Tư Vấn & Đặt Tiệc Riêng')}
               </h2>
 
               {sentMessage ? (
@@ -328,25 +442,29 @@ export function ContactPage() {
                   style={{
                     marginTop: '1.75rem',
                     padding: '1.75rem',
-                    borderRadius: '14px',
-                    background: 'rgba(56, 161, 121, 0.12)',
-                    border: '1px solid rgba(56, 161, 121, 0.4)',
+                    borderRadius: '16px',
+                    background: 'rgba(63, 168, 124, 0.14)',
+                    border: '1px solid rgba(63, 168, 124, 0.45)',
                   }}
                 >
-                  <CheckCircle2 size={32} color="#6ee7b7" />
-                  <h3 className="font-display" style={{ fontSize: '1.55rem', marginTop: '0.75rem' }}>
-                    Đã Ghi Nhận Thông Điệp
+                  <CheckCircle2 size={32} color="#7bf1be" />
+                  <h3 className="font-display" style={{ fontSize: '1.52rem', marginTop: '0.75rem' }}>
+                    {tr('Vielen Dank für Ihre Nachricht', 'We Have Received Your Message', 'Nhà hàng đã nhận được lời nhắn')}
                   </h3>
                   <p style={{ color: 'var(--text-secondary)', marginTop: '0.45rem', lineHeight: 1.65 }}>
-                    {sentMessage}
+                    {tr(
+                      'Unser Empfangsteam hat Ihre Anfrage erhalten und meldet sich zeitnah bei Ihnen.',
+                      'Our host team has received your inquiry and will respond shortly.',
+                      sentMessage
+                    )}
                   </p>
                   <button
                     type="button"
                     onClick={() => setSentMessage(null)}
                     className="btn-luxury btn-luxury--outline"
-                    style={{ marginTop: '1.25rem', fontSize: '0.76rem' }}
+                    style={{ marginTop: '1.25rem', fontSize: '0.8rem' }}
                   >
-                    Gửi Thêm Yêu Cầu Khác
+                    {tr('Weitere Nachricht senden', 'Send Another Message', 'Gửi thêm lời nhắn khác')}
                   </button>
                 </div>
               ) : (
@@ -354,14 +472,14 @@ export function ContactPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
                     <div className="field-group">
                       <label className="field-label" htmlFor="ct-name">
-                        Họ và tên *
+                        {tr('Vollständiger Name *', 'Full Name *', 'Họ và tên *')}
                       </label>
                       <input
                         id="ct-name"
                         type="text"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Nguyễn Minh Quân"
+                        placeholder="Lukas Weber"
                         className={`field-input ${errors.fullName ? 'field-input--error' : ''}`}
                       />
                       {errors.fullName && <span className="field-error">{errors.fullName}</span>}
@@ -369,14 +487,14 @@ export function ContactPage() {
 
                     <div className="field-group">
                       <label className="field-label" htmlFor="ct-phone">
-                        Số điện thoại
+                        {tr('Telefonnummer', 'Phone Number', 'Số điện thoại')}
                       </label>
                       <input
                         id="ct-phone"
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="090x xxx xxx"
+                        placeholder="+49 170 1234567"
                         className={`field-input ${errors.phone ? 'field-input--error' : ''}`}
                       />
                       {errors.phone && <span className="field-error">{errors.phone}</span>}
@@ -385,14 +503,14 @@ export function ContactPage() {
 
                   <div className="field-group">
                     <label className="field-label" htmlFor="ct-email">
-                      Địa chỉ Email *
+                      {tr('E-Mail-Adresse *', 'Email Address *', 'Địa chỉ Email *')}
                     </label>
                     <input
                       id="ct-email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="quankhach@company.vn"
+                      placeholder="gast@email.de"
                       className={`field-input ${errors.email ? 'field-input--error' : ''}`}
                     />
                     {errors.email && <span className="field-error">{errors.email}</span>}
@@ -400,7 +518,7 @@ export function ContactPage() {
 
                   <div className="field-group">
                     <label className="field-label" htmlFor="ct-subject">
-                      Chủ đề liên hệ
+                      {tr('Betreff', 'Subject', 'Chủ đề cần hỗ trợ')}
                     </label>
                     <input
                       id="ct-subject"
@@ -413,38 +531,48 @@ export function ContactPage() {
 
                   <div className="field-group">
                     <label className="field-label" htmlFor="ct-msg">
-                      Nội dung chi tiết *
+                      {tr('Ihre Nachricht *', 'Your Message *', 'Nội dung lời nhắn *')}
                     </label>
                     <textarea
                       id="ct-msg"
                       rows={5}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      placeholder="Chia sẻ quy mô buổi tiệc, ngày dự kiến hoặc yêu cầu thực đơn thiết kế riêng..."
+                      placeholder={tr(
+                        'Gästeanzahl, Wunschtermin oder Menüwünsche mitteilen...',
+                        'Share expected guest count, preferred date, or menu requests...',
+                        'Chia sẻ số lượng khách dự kiến, ngày tổ chức hoặc yêu cầu thực đơn riêng của bạn...'
+                      )}
                       className={`field-input ${errors.message ? 'field-input--error' : ''}`}
                     />
                     {errors.message && <span className="field-error">{errors.message}</span>}
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="btn-luxury btn-luxury--gold"
+                  <StarBorder
+                    radius="999px"
+                    speedSec={7}
+                    background="transparent"
                     style={{ justifySelf: 'start', marginTop: '0.35rem' }}
                   >
-                    {submitting ? <span className="spinner" /> : <Send size={15} />}
-                    <span>Gửi Yêu Cầu Tới Nhà Hàng</span>
-                  </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="btn-luxury btn-luxury--gold"
+                    >
+                      {submitting ? <span className="spinner" /> : <Send size={15} />}
+                      <span>{tr('Nachricht absenden', 'Send Message', 'Gửi lời nhắn tới nhà hàng')}</span>
+                    </button>
+                  </StarBorder>
                 </form>
               )}
-            </div>
+            </SpotlightCard>
           </Reveal>
         </div>
       </div>
 
       <style>{`
         .contact-grid {
-          margin-top: 2.75rem;
+          margin-top: 2.6rem;
           display: grid;
           grid-template-columns: 0.95fr 1.05fr;
           gap: 2.25rem;
@@ -454,8 +582,9 @@ export function ContactPage() {
         .contact-form-card {
           padding: clamp(1.5rem, 3.2vw, 2.25rem);
           border-radius: var(--radius-lg);
-          background: var(--bg-obsidian-card);
-          border: 1px solid var(--border-subtle);
+          background: linear-gradient(165deg, var(--bg-obsidian-elevated) 0%, var(--bg-obsidian-card) 100%);
+          border: 1px solid var(--gold-border);
+          box-shadow: var(--shadow-card);
         }
         .contact-info-card {
           display: grid;
@@ -467,41 +596,42 @@ export function ContactPage() {
           gap: 1rem;
         }
         .contact-info-icon {
-          width: 40px;
-          height: 40px;
+          width: 42px;
+          height: 42px;
           border-radius: 50%;
-          border: 1px solid var(--gold-border);
-          background: rgba(200, 164, 107, 0.1);
-          color: var(--gold-300);
+          border: 1px solid var(--gold-border-strong);
+          background: rgba(227, 162, 74, 0.14);
+          color: var(--gold-200);
           display: grid;
           place-items: center;
           flex-shrink: 0;
         }
-        .contact-info-row span.font-mono {
+        .contact-info-label {
           display: block;
-          font-size: 0.68rem;
-          letter-spacing: 0.18em;
-          color: var(--gold-400);
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 0.12em;
+          color: var(--gold-300);
         }
         .contact-info-row strong {
           display: block;
-          font-size: 0.96rem;
-          margin-top: 0.18rem;
+          font-size: 0.98rem;
+          margin-top: 0.2rem;
           line-height: 1.5;
         }
         .contact-info-row small {
           display: block;
-          font-size: 0.8rem;
+          font-size: 0.82rem;
           color: var(--text-muted);
-          margin-top: 0.15rem;
+          margin-top: 0.18rem;
         }
         .contact-ext-link {
-          margin-top: 0.35rem;
+          margin-top: 0.38rem;
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
-          font-size: 0.72rem;
-          letter-spacing: 0.12em;
+          font-size: 0.78rem;
+          font-weight: 600;
           color: var(--gold-300);
         }
         .contact-map-frame {
@@ -511,7 +641,7 @@ export function ContactPage() {
           border-radius: var(--radius-lg);
           overflow: hidden;
           border: 1px solid var(--gold-border-strong);
-          background: #120f0d;
+          background: #1c140f;
           box-shadow: var(--shadow-card);
         }
         .contact-map-svg {
@@ -525,27 +655,37 @@ export function ContactPage() {
         }
         .map-pin-pulse {
           transform-origin: 299px 158px;
-          animation: mapPulse 2.4s infinite ease-out;
+          animation: mapPulse 2.6s infinite ease-out;
+        }
+        .map-pin-pulse--outer {
+          animation-delay: 1.15s;
+        }
+        .map-boulevard-flow {
+          animation: mapBoulevardDash 4.2s linear infinite;
         }
         @keyframes mapPulse {
-          0% { transform: scale(0.7); opacity: 0.9; }
-          100% { transform: scale(1.55); opacity: 0; }
+          0% { transform: scale(0.68); opacity: 0.92; }
+          100% { transform: scale(1.65); opacity: 0; }
+        }
+        @keyframes mapBoulevardDash {
+          from { stroke-dashoffset: 56; }
+          to { stroke-dashoffset: 0; }
         }
         .contact-map-bar {
           position: absolute;
           left: 0.85rem;
           right: 0.85rem;
           bottom: 0.75rem;
-          padding: 0.45rem 0.75rem;
-          border-radius: 8px;
-          background: rgba(12, 10, 9, 0.86);
+          padding: 0.48rem 0.85rem;
+          border-radius: 10px;
+          background: rgba(23, 17, 13, 0.88);
           backdrop-filter: blur(8px);
           border: 1px solid var(--gold-border);
           display: flex;
           justify-content: space-between;
-          font-size: 0.68rem;
-          letter-spacing: 0.12em;
-          color: var(--gold-300);
+          font-size: 0.76rem;
+          font-weight: 600;
+          color: var(--gold-200);
         }
 
         @media (max-width: 920px) {

@@ -1,5 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { CartItem, Coupon, Product } from '../types/models';
+import { formatCurrency } from '../services/api';
+import { useLanguage } from '../i18n/LanguageContext';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const CART_STORAGE_KEY = 'lame_cart_v1';
 const LAST_ORDER_KEY = 'lame_active_order_code';
@@ -31,6 +35,7 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { tr } = useLanguage();
   const [items, setItems] = useState<CartItem[]>(() => {
     try {
       const saved = sessionStorage.getItem(CART_STORAGE_KEY);
@@ -161,16 +166,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     let tax = 0;
     for (const item of items) {
       count += item.quantity;
-      const lineSub = Math.round(item.product.price * item.quantity);
-      const lineTax = Math.round((lineSub * (item.product.tax_percent || 0)) / 100);
-      sub += lineSub;
-      tax += lineTax;
+      const lineSub = round2(item.product.price * item.quantity);
+      const lineTax = round2((lineSub * (item.product.tax_percent || 0)) / 100);
+      sub = round2(sub + lineSub);
+      tax = round2(tax + lineTax);
     }
     return {
       totalItems: count,
       subtotal: sub,
       taxTotal: tax,
-      grossTotal: sub + tax,
+      grossTotal: round2(sub + tax),
     };
   }, [items]);
 
@@ -185,26 +190,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return {
           discountAmount: 0,
           appliedCoupon: null,
-          reason: `Mã "${code}" không nằm trong danh sách ưu đãi đang mở.`,
+          reason: tr(
+            `Gutscheincode "${code}" ist derzeit nicht aktiv.`,
+            `Promo code "${code}" is not currently active.`,
+            `Mã "${code}" không nằm trong danh sách ưu đãi đang mở.`
+          ),
         };
       }
       if (grossTotal < matched.min_order) {
         return {
           discountAmount: 0,
           appliedCoupon: null,
-          reason: `Đơn tối thiểu ${matched.min_order.toLocaleString('vi-VN')} ₫ để áp dụng mã ${matched.code}.`,
+          reason: tr(
+            `Mindestbestellwert ${formatCurrency(matched.min_order)} für Code ${matched.code}.`,
+            `Minimum order ${formatCurrency(matched.min_order)} required for code ${matched.code}.`,
+            `Đơn tối thiểu ${formatCurrency(matched.min_order)} để áp dụng mã ${matched.code}.`
+          ),
         };
       }
       const rawDiscount =
         matched.discount_type === 'PERCENT'
-          ? Math.round((grossTotal * matched.discount_value) / 100)
-          : Math.round(matched.discount_value);
+          ? round2((grossTotal * matched.discount_value) / 100)
+          : round2(matched.discount_value);
       return {
-        discountAmount: Math.min(grossTotal, Math.max(0, rawDiscount)),
+        discountAmount: round2(Math.min(grossTotal, Math.max(0, rawDiscount))),
         appliedCoupon: matched,
       };
     },
-    [selectedCouponCode, grossTotal]
+    [selectedCouponCode, grossTotal, tr]
   );
 
   return (

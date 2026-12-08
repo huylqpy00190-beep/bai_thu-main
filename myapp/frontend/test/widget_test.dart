@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api.dart';
+import 'package:frontend/core/app_i18n.dart';
 import 'package:frontend/core/app_theme.dart';
 import 'package:frontend/core/format.dart';
 import 'package:frontend/core/local_image_picker.dart';
@@ -14,6 +16,7 @@ import 'package:frontend/pages/dashboard_page.dart';
 import 'package:frontend/pages/employees_page.dart';
 import 'package:frontend/pages/landing_page.dart';
 import 'package:frontend/pages/login_page.dart';
+import 'package:frontend/pages/reservations_page.dart';
 import 'package:frontend/pages/roles_page.dart';
 import 'package:frontend/pages/sale_layout_page.dart';
 import 'package:frontend/pages/store_settings_page.dart';
@@ -2111,6 +2114,458 @@ void main() {
       expect(find.text('Nhóm hàng riêng'), findsOneWidget);
       expect(find.text('Trạng thái'), findsOneWidget);
       expect(find.text('Đang sử dụng'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Định dạng Euro chuẩn Đức (15,50 €) và chuyển đổi đa ngôn ngữ DE (mặc định) / EN / VI',
+    (WidgetTester tester) async {
+      addTearDown(() async {
+        await AppI18n.instance.setLang(AppLang.vi);
+      });
+
+      expect(formatMoney(15.5), equals('15,50 €'));
+      expect(formatMoney(1250), equals('1.250,00 €'));
+
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await AppI18n.instance.init(defaultLang: AppLang.de);
+      expect(AppI18n.instance.value, equals(AppLang.de));
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<AppLang>(
+          valueListenable: AppI18n.instance,
+          builder: (_, lang, _) => MaterialApp(
+            home: KeyedSubtree(
+              key: ValueKey<AppLang>(lang),
+              child: const LoginPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mặc định Tiếng Đức (Deutsch)
+      expect(find.text('Mitarbeiter-Anmeldung'), findsOneWidget);
+      expect(find.text('Anmelden'), findsOneWidget);
+
+      // Chuyển sang Tiếng Anh (English)
+      await AppI18n.instance.setLang(AppLang.en);
+      await tester.pumpAndSettle();
+      expect(find.text('Staff Portal Sign In'), findsOneWidget);
+      expect(find.text('Sign In'), findsOneWidget);
+
+      // Chuyển sang Tiếng Việt
+      await AppI18n.instance.setLang(AppLang.vi);
+      await tester.pumpAndSettle();
+      expect(find.text('Đăng nhập nội bộ'), findsOneWidget);
+      expect(find.text('Đăng nhập'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ReservationsPage trên điện thoại (360x780 & 390x844): cuộn toàn trang, 4 KPI gọn, lọc 1 hàng ngang và hộp thoại xếp bàn không tràn lề (DE/EN/VI)',
+    (WidgetTester tester) async {
+      addTearDown(() async {
+        await AppI18n.instance.setLang(AppLang.vi);
+      });
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/reservations')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'summary': <String, dynamic>{
+                'pending': 1,
+                'confirmed': 1,
+                'seated': 1,
+                'today_active': 3,
+              },
+              'reservations': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'reservation_id': 101,
+                  'reservation_code': 'RSV-166635',
+                  'guest_name': 'Nguyễn Hoa',
+                  'guest_phone': '0359011264',
+                  'reservation_date': '2026-12-08',
+                  'reservation_time': '11:00',
+                  'party_size': 2,
+                  'area_id': 1,
+                  'area_name': 'Sân Vườn Thượng Uyển',
+                  'table_id': 1,
+                  'table_name': 'Bàn Thượng Uyển G-03',
+                  'occasion': 'Bữa tối thân mật',
+                  'status': 'CONFIRMED',
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'product_name': 'Thăn Ngoại Bò Wagyu A5 Miyazaki Nướng Than Binchotan',
+                      'quantity': 1,
+                      'unit_price': 53.90,
+                    },
+                  ],
+                },
+                <String, dynamic>{
+                  'reservation_id': 102,
+                  'reservation_code': 'RSV-200999',
+                  'guest_name': 'Thomas Müller',
+                  'guest_phone': '+49 170 889900',
+                  'reservation_date': '2026-12-08',
+                  'reservation_time': '19:30',
+                  'party_size': 4,
+                  'area_id': 2,
+                  'area_name': 'Phòng Rượu Bordeaux Private VIP',
+                  'status': 'PENDING',
+                  'items': const <dynamic>[],
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.endsWith('/areas')) {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{'area_id': 1, 'area_name': 'Sân Vườn Thượng Uyển'},
+              <String, dynamic>{'area_id': 2, 'area_name': 'Phòng Rượu Bordeaux Private VIP'},
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (path.endsWith('/tables')) {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{
+                'table_id': 1,
+                'area_id': 1,
+                'table_name': 'Bàn Thượng Uyển G-03',
+                'capacity': 6,
+                'status': 'AVAILABLE',
+              },
+              <String, dynamic>{
+                'table_id': 2,
+                'area_id': 2,
+                'table_name': 'Phòng VIP Bordeaux 01',
+                'capacity': 8,
+                'status': 'AVAILABLE',
+              },
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      await _setMobileViewport(tester, size: const Size(360, 780));
+      await AppI18n.instance.setLang(AppLang.vi);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<AppLang>(
+          valueListenable: AppI18n.instance,
+          builder: (_, lang, _) => MaterialApp(
+            home: Scaffold(
+              body: KeyedSubtree(
+                key: ValueKey<AppLang>(lang),
+                child: const ReservationsPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Cả thẻ đặt bàn đầu tiên lẫn các nút thao tác đều hiển thị rõ trên màn hình điện thoại 360x780
+      expect(find.text('RSV-166635'), findsOneWidget);
+      expect(find.text('Đổi bàn'), findsOneWidget);
+      expect(find.text('Nhận khách'), findsWidgets);
+
+      // Mở hộp thoại xếp bàn trên màn hình hẹp 360px -> tự chọn đúng khu vực & không tràn lề
+      await tester.tap(find.text('Đổi bàn'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+
+      // Kiểm tra chuyển sang Tiếng Đức (DE) và Tiếng Anh (EN) trên màn hình điện thoại 390x844
+      await _setMobileViewport(tester, size: const Size(390, 844));
+      await AppI18n.instance.setLang(AppLang.de);
+      await tester.pumpAndSettle();
+      expect(find.text('Empfang & Reservierungen'), findsOneWidget);
+      expect(find.text('RSV-166635'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await AppI18n.instance.setLang(AppLang.en);
+      await tester.pumpAndSettle();
+      expect(find.text('Host & Reservations'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'LoginPage trên App: bấm Trang khách hàng tự động gọi openExternalUrl mở http://localhost:8084/',
+    (WidgetTester tester) async {
+      const MethodChannel channel = MethodChannel('app.pos/local_image_picker');
+      String? openedUrl;
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        if (call.method == 'openExternalUrl') {
+          final Map<dynamic, dynamic>? args =
+              call.arguments as Map<dynamic, dynamic>?;
+          openedUrl = '${args?['url'] ?? ''}';
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      await AppI18n.instance.setLang(AppLang.vi);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LoginPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Trang khách hàng'), findsOneWidget);
+      await tester.tap(find.text('Trang khách hàng'));
+      await tester.pumpAndSettle();
+
+      expect(openedUrl, equals('http://localhost:8084/'));
+      expect(
+        find.textContaining('Website khách hàng đang hoạt động tại'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Mặt hàng: cho phép chọn trực tiếp Mở bán và Món nổi bật trong Chi tiết Mặt hàng và biểu mẫu Chỉnh sửa',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1440, 900));
+      await AppI18n.instance.setLang(AppLang.vi);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'staff-jwt',
+        'role': 'ADMIN',
+      });
+
+      final List<Map<String, dynamic>> putBodies = <Map<String, dynamic>>[];
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{'id': 1, 'category_name': 'Tráng Miệng Nghệ Thuật'},
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/products') && req.method == 'GET') {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 7,
+                'product_name': 'Quả Cầu Cacao Đắk Lắk 72%',
+                'product_code': 'DES-01',
+                'category_id': 1,
+                'price': 9.8,
+                'cost_price': 3.2,
+                'stock_quantity': 35,
+                'low_stock_threshold': 5,
+                'is_available': 1,
+                'is_featured': 0,
+                'dietary_tags': 'Signature',
+                'description': 'Vỏ chocolate đen đơn nguồn Đắk Lắk 72%.',
+              },
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/products/7') && req.method == 'PUT') {
+          final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+          putBodies.add(decoded);
+          return http.Response(
+            jsonEncode(<String, String>{'message': 'Đã cập nhật'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      final productsItem = menu
+          .expand((g) => g.items)
+          .firstWhere((item) => item.path == '/products');
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(productsItem)));
+      await tester.pumpAndSettle();
+
+      // Cuộn ngang tới nút Xem chi tiết và mở hộp thoại Chi tiết Mặt hàng
+      final eyeBtn = find.byIcon(Icons.visibility_outlined).first;
+      await tester.ensureVisible(eyeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(eyeBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chi tiết Mặt hàng'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Đang mở bán'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Tạm ngưng bán'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Món thường'),
+        ),
+        findsOneWidget,
+      );
+
+      // Cuộn tới nút chọn và bấm chọn Tạm ngưng bán + Món nổi bật ngay trong Chi tiết Mặt hàng
+      final pauseOption = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Tạm ngưng bán'),
+      );
+      await tester.ensureVisible(pauseOption);
+      await tester.tap(pauseOption);
+      await tester.pumpAndSettle();
+
+      final featuredOption = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(InkWell, 'Món nổi bật'),
+      );
+      await tester.ensureVisible(featuredOption.first);
+      await tester.tap(featuredOption.first);
+      await tester.pumpAndSettle();
+
+      expect(
+        putBodies.any((b) => b['is_available'] == 0),
+        isTrue,
+      );
+      expect(
+        putBodies.any((b) => b['is_featured'] == 1),
+        isTrue,
+      );
+
+      // Chuyển sang biểu mẫu Chỉnh sửa Mặt hàng từ nút Chỉnh sửa trong hộp thoại Chi tiết
+      await tester.tap(find.text('Chỉnh sửa'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chỉnh sửa Mặt hàng'), findsOneWidget);
+      expect(find.text('Đang mở bán'), findsWidgets);
+      expect(find.text('Món thường'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Đã bỏ Đánh giá khách hàng khỏi menu và Hộp thư liên hệ cho phép chọn trực tiếp 4 trạng thái xử lý',
+    (WidgetTester tester) async {
+      await _setMobileViewport(tester, size: const Size(1440, 900));
+      await AppI18n.instance.setLang(AppLang.vi);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'token': 'staff-jwt',
+        'role': 'ADMIN',
+      });
+
+      final allPaths = menu.expand((g) => g.items).map((i) => i.path).toList();
+      expect(allPaths.contains('/reviews'), isFalse);
+
+      final List<Map<String, dynamic>> putBodies = <Map<String, dynamic>>[];
+
+      Api.httpClient = MockClient((http.Request req) async {
+        final path = req.url.path;
+        if (path.endsWith('/contacts') && req.method == 'GET') {
+          return http.Response(
+            jsonEncode(<Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 1,
+                'full_name': 'Hoàng Gia Bảo',
+                'phone': '0903112233',
+                'email': 'giabao@enterprise.vn',
+                'subject': 'Đặt tiệc VIP',
+                'message': 'Tư vấn phòng Bordeaux VIP tối thứ Sáu.',
+                'status': 'REPLIED',
+                'admin_reply_note': 'Đã gọi xác nhận thực đơn VIP với khách.',
+              },
+            ]),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/contacts/1') && req.method == 'PUT') {
+          final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+          putBodies.add(decoded);
+          return http.Response(
+            jsonEncode(<String, String>{'message': 'Đã cập nhật'}),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          '[]',
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      });
+
+      final contactsItem = menu
+          .expand((g) => g.items)
+          .firstWhere((item) => item.path == '/contacts');
+      await tester.pumpWidget(_wrapWithMaterial(CrudPage(contactsItem)));
+      await tester.pumpAndSettle();
+
+      // Hộp thư liên hệ không có nút Thêm mới và hiển thị đúng nhãn Đã phản hồi (không phải Đang xử lý)
+      expect(find.text('Thêm mới'), findsNothing);
+      expect(find.text('Đã phản hồi'), findsWidgets);
+      expect(find.text('Đang xử lý'), findsNothing);
+
+      // Mở hộp thoại Chỉnh sửa Hộp thư liên hệ
+      final editBtn = find.byIcon(Icons.edit_outlined).first;
+      await tester.ensureVisible(editBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(editBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chỉnh sửa Hộp thư liên hệ'), findsOneWidget);
+      expect(find.text('Mới nhận'), findsWidgets);
+      expect(find.text('Đã xem'), findsWidgets);
+      expect(find.text('Đã phản hồi'), findsWidgets);
+      expect(find.text('Đã lưu trữ'), findsWidgets);
+
+      // Chọn trạng thái Đã lưu trữ và bấm Lưu thay đổi
+      final archivedTile = find.widgetWithText(InkWell, 'Đã lưu trữ').last;
+      await tester.tap(archivedTile);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      expect(putBodies, isNotEmpty);
+      expect(putBodies.last['status'], equals('ARCHIVED'));
       expect(tester.takeException(), isNull);
     },
   );

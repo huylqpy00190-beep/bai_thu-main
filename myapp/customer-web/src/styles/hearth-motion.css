@@ -1,0 +1,516 @@
+/* ==========================================================================
+   HEARTH MOTION — CLEAN-ROOM, MIT-COMPATIBLE HOSPITALITY MOTION SUITE
+   100% self-contained CSS3 & HTML5 Canvas primitives inspired by open-source
+   React Bits patterns. Zero commercial React Bits Pro packages or tokens.
+   ========================================================================== */
+
+/* 1. SOFT AURORA & EMBER PARTICLES BACKGROUNDS */
+.hm-aurora-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hm-aurora-mesh {
+  position: absolute;
+  inset: -22%;
+  background:
+    radial-gradient(ellipse 52% 44% at 22% 32%, rgba(212, 85, 59, 0.32) 0%, transparent 68%),
+    radial-gradient(ellipse 48% 42% at 78% 28%, rgba(227, 162, 74, 0.26) 0%, transparent 66%),
+    radial-gradient(ellipse 54% 48% at 50% 78%, rgba(166, 52, 34, 0.24) 0%, transparent 70%);
+  filter: blur(40px);
+  animation: hmAuroraDrift 15s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes hmAuroraDrift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) rotate(-1.5deg) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2%, 0) rotate(1.5deg) scale(1.05);
+  }
+  100% {
+    transform: translate3d(-1.5%, 2.5%, 0) rotate(-1deg) scale(1.03);
+  }
+}
+
+.hm-aurora-canvas,
+.hm-particles-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 2. BLUR TEXT, SHINY TEXT & FLOWING GRADIENT TEXT (Diacritic-Safe Headroom) */
+.hm-blur-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  line-height: 1.28;
+  column-gap: 0.27em;
+  row-gap: 0.08em;
+}
+
+.hm-blur-text--center {
+  justify-content: center;
+}
+
+.hm-blur-word {
+  display: inline-block;
+  white-space: nowrap;
+  padding-block: 0.22em;
+  margin-block: -0.2em;
+  padding-inline: 0.04em;
+  margin-inline: -0.04em;
+  opacity: 0;
+  filter: blur(8px);
+  transform: translate3d(0, 14px, 0) scale(0.98);
+  transition:
+    opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.62s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--hm-word-delay, 0ms);
+}
+
+.hm-blur-text.is-visible .hm-blur-word {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Flowing warm gold-to-ember accent */
+.hm-accent-text {
+  display: inline-block;
+  padding-block: 0.22em;
+  margin-block: -0.2em;
+  padding-inline: 0.04em;
+  margin-inline: -0.04em;
+  background-image: linear-gradient(
+    95deg,
+    #ffe6ba 0%,
+    #e5a44c 28%,
+    #f5875c 54%,
+    #f6d496 78%,
+    #ffe6ba 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: hmGradientFlow 8s ease-in-out infinite;
+}
+
+.theme-cream .hm-accent-text {
+  background-image: linear-gradient(
+    95deg,
+    #8f2918 0%,
+    #c94c2e 34%,
+    #b6781f 66%,
+    #8f2918 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes hmGradientFlow {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Gentle metallic champagne sweep for eyebrow pills & signature tags */
+.hm-shiny-text {
+  display: inline-block;
+  padding-block: 0.22em;
+  margin-block: -0.22em;
+  padding-inline: 0.03em;
+  margin-inline: -0.03em;
+  background-image: linear-gradient(
+    115deg,
+    currentColor 0%,
+    currentColor 38%,
+    #fff7e6 50%,
+    currentColor 62%,
+    currentColor 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: hmShinySweep var(--hm-shiny-speed, 5.4s) linear infinite;
+}
+
+.theme-cream .hm-shiny-text {
+  background-image: linear-gradient(
+    115deg,
+    #9e301d 0%,
+    #9e301d 36%,
+    #e3a24a 50%,
+    #9e301d 64%,
+    #9e301d 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes hmShinySweep {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -80% 0;
+  }
+}
+
+/* 3. SPOTLIGHT CARD + OPTIONAL DIAGONAL GLARE HOVER (Zero Layout Shift) */
+.hm-spotlight-card {
+  --hm-spot-x: 50%;
+  --hm-spot-y: 50%;
+  --hm-spot-opacity: 0;
+  --hm-spot-color: rgba(242, 196, 120, 0.16);
+  --hm-spot-border: rgba(242, 196, 120, 0.52);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hm-spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    440px circle at var(--hm-spot-x) var(--hm-spot-y),
+    var(--hm-spot-color),
+    transparent 64%
+  );
+  opacity: var(--hm-spot-opacity);
+  transition: opacity 0.32s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hm-spotlight-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: radial-gradient(
+    290px circle at var(--hm-spot-x) var(--hm-spot-y),
+    var(--hm-spot-border),
+    transparent 66%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--hm-spot-opacity);
+  transition: opacity 0.32s ease;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.hm-spotlight-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+.theme-cream .hm-spotlight-card {
+  --hm-spot-color: rgba(212, 85, 59, 0.09);
+  --hm-spot-border: rgba(179, 60, 38, 0.42);
+}
+
+/* GlareHover diagonal glass sweep on flat cards (e.g., Menu dish cards) */
+.hm-glare-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.hm-glare-sheen .dish-card__media::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: -130%;
+  width: 65%;
+  height: 140%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 244, 218, 0.22) 48%,
+    rgba(255, 255, 255, 0.04) 60%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.hm-glare-sheen:hover .dish-card__media::after {
+  left: 155%;
+}
+
+/* 4. TILTED CARD (3D Perspective + Specular Glare — Showcase Frames Only) */
+.hm-tilt-perspective {
+  perspective: 1150px;
+}
+
+.hm-tilt-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.2s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+.hm-tilt-inner.is-resetting {
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hm-tilt-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(
+    340px circle at var(--hm-glare-x, 50%) var(--hm-glare-y, 50%),
+    rgba(255, 244, 218, 0.22) 0%,
+    rgba(227, 162, 74, 0.07) 40%,
+    transparent 70%
+  );
+  opacity: var(--hm-glare-opacity, 0);
+  transition: opacity 0.32s ease;
+  mix-blend-mode: screen;
+}
+
+/* 5. CIRCULAR TEXT STAMP (Rotating 360° Artisanal Emblem) */
+.hm-circular-stamp {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(28, 19, 14, 0.94) 0%, rgba(19, 13, 10, 0.88) 100%);
+  border: 1px solid rgba(242, 196, 120, 0.4);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.48),
+    inset 0 0 20px rgba(227, 162, 74, 0.14);
+  backdrop-filter: blur(10px);
+  user-select: none;
+  pointer-events: auto;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease;
+}
+
+.hm-circular-stamp:hover {
+  transform: scale(1.05);
+  border-color: rgba(242, 196, 120, 0.72);
+}
+
+.hm-circular-stamp__ring {
+  position: absolute;
+  inset: 0;
+  animation: hmSpin360 var(--hm-spin-dur, 24s) linear infinite;
+}
+
+.hm-circular-stamp:hover .hm-circular-stamp__ring {
+  animation-duration: 10s;
+}
+
+.hm-circular-stamp__char {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  font-family: var(--font-sans);
+  font-size: 0.57rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-200);
+  transform-origin: 0 var(--hm-ring-origin, 45px);
+}
+
+.hm-circular-stamp__core {
+  position: relative;
+  z-index: 2;
+  width: 40%;
+  height: 40%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(227, 162, 74, 0.24) 0%, rgba(212, 85, 59, 0.14) 100%);
+  border: 1px solid rgba(242, 196, 120, 0.35);
+  color: var(--gold-300);
+}
+
+@keyframes hmSpin360 {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 6. STAR BORDER (Calm Orbiting Golden Beam for Key CTA & Invitation Frames) */
+.hm-star-border {
+  position: relative;
+  display: inline-block;
+  border-radius: var(--hm-star-radius, 999px);
+  padding: 1.5px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hm-star-border--block {
+  display: block;
+  width: 100%;
+}
+
+.hm-star-border__beam {
+  position: absolute;
+  inset: -140%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 265deg,
+    rgba(212, 85, 59, 0.55) 300deg,
+    #ffe4b3 338deg,
+    rgba(227, 162, 74, 0.85) 354deg,
+    transparent 360deg
+  );
+  animation: hmSpin360 var(--hm-star-speed, 7s) linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hm-star-border__inner {
+  position: relative;
+  z-index: 1;
+  border-radius: calc(var(--hm-star-radius, 999px) - 1.5px);
+  background: var(--hm-star-bg, linear-gradient(145deg, rgba(38, 27, 20, 0.96), rgba(23, 17, 13, 0.98)));
+  width: 100%;
+  height: 100%;
+}
+
+/* 7. PAUSE-ON-HOVER INFINITE CULINARY MARQUEE (Calm, Constant Speed) */
+.hm-marquee {
+  position: relative;
+  overflow: hidden;
+  padding-block: 0.95rem;
+  background: linear-gradient(90deg, #21150f 0%, #301d13 50%, #21150f 100%);
+  border-block: 1px solid var(--gold-border-strong);
+  user-select: none;
+}
+
+.hm-marquee::before,
+.hm-marquee::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(32px, 6vw, 96px);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hm-marquee::before {
+  left: 0;
+  background: linear-gradient(90deg, #21150f 0%, transparent 100%);
+}
+
+.hm-marquee::after {
+  right: 0;
+  background: linear-gradient(270deg, #21150f 0%, transparent 100%);
+}
+
+.hm-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: hmMarqueeGlide var(--hm-marquee-dur, 36s) linear infinite;
+  will-change: transform;
+}
+
+.hm-marquee:hover .hm-marquee__track {
+  animation-play-state: paused;
+}
+
+.hm-marquee__group {
+  display: flex;
+  align-items: center;
+  gap: 2.6rem;
+  padding-right: 2.6rem;
+}
+
+@keyframes hmMarqueeGlide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* 8. FEATURED MENU LEDGER FLOWING SHEEN */
+.lookbook-row {
+  position: relative;
+  overflow: hidden;
+}
+
+.lookbook-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(227, 162, 74, 0.14) 0%,
+    rgba(212, 85, 59, 0.09) 55%,
+    transparent 100%
+  );
+  transform: translate3d(-101%, 0, 0);
+  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.lookbook-row:hover::before,
+.lookbook-row.is-active::before {
+  transform: translate3d(0, 0, 0);
+}
+
+/* Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .hm-aurora-mesh,
+  .hm-aurora-canvas,
+  .hm-particles-canvas,
+  .hm-accent-text,
+  .hm-shiny-text,
+  .hm-circular-stamp__ring,
+  .hm-star-border__beam,
+  .hm-marquee__track {
+    animation: none !important;
+  }
+  .hm-particles-canvas,
+  .hm-aurora-canvas {
+    display: none !important;
+  }
+  .hm-blur-word {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

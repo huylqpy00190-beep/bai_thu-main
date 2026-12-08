@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 
 class StoreSettingsPage extends StatefulWidget {
@@ -17,15 +18,48 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
   bool saving = false;
   bool isOpen = true;
 
-  static const Map<String, String> labels = <String, String>{
-    'store_name': 'Tên nhà hàng / cửa hàng *',
-    'address': 'Địa chỉ kinh doanh',
-    'phone': 'Số điện thoại / Hotline',
-    'email': 'Email liên hệ',
-    'tax_code': 'Mã số thuế đơn vị',
-    'currency': 'Đơn vị tiền tệ *',
-    'receipt_footer': 'Lời cảm ơn ở cuối hóa đơn',
-  };
+  static const List<String> _fieldKeys = <String>[
+    'store_name',
+    'address',
+    'phone',
+    'email',
+    'tax_code',
+    'currency',
+    'receipt_footer',
+  ];
+
+  String _labelFor(String key) {
+    switch (key) {
+      case 'store_name':
+        return tr(
+          'Name des Restaurants / Geschäfts *',
+          'Restaurant / Store Name *',
+          'Tên nhà hàng / cửa hàng *',
+        );
+      case 'address':
+        return tr('Geschäftsadresse', 'Business Address', 'Địa chỉ kinh doanh');
+      case 'phone':
+        return tr(
+          'Telefonnummer / Hotline',
+          'Phone / Hotline',
+          'Số điện thoại / Hotline',
+        );
+      case 'email':
+        return tr('Kontakt-E-Mail', 'Contact Email', 'Email liên hệ');
+      case 'tax_code':
+        return tr('Steuernummer / USt-IdNr.', 'Tax ID / VAT Number', 'Mã số thuế đơn vị');
+      case 'currency':
+        return tr('Währung *', 'Currency *', 'Đơn vị tiền tệ *');
+      case 'receipt_footer':
+        return tr(
+          'Fußzeile auf dem Kassenbon',
+          'Receipt Footer Message',
+          'Lời cảm ơn ở cuối hóa đơn',
+        );
+      default:
+        return key;
+    }
+  }
 
   @override
   void initState() {
@@ -47,6 +81,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: Duration(seconds: isError ? 4 : 3),
           behavior: SnackBarBehavior.floating,
           backgroundColor: isError ? AppTheme.danger : AppTheme.success,
           shape: RoundedRectangleBorder(
@@ -84,9 +119,10 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
           await Api.get('/settings') as Map<dynamic, dynamic>;
       final rawOpen = '${data['is_open'] ?? '1'}'.trim().toLowerCase();
       isOpen = rawOpen != '0' && rawOpen != 'false' && rawOpen != 'closed';
-      for (final String key in labels.keys) {
+      for (final String key in _fieldKeys) {
+        final String rawVal = '${data[key] ?? ''}'.trim();
         final String textValue =
-            '${data[key] ?? (key == 'currency' ? 'VND' : '')}';
+            key == 'currency' && rawVal.isEmpty ? 'EUR' : '${data[key] ?? ''}';
         if (fields.containsKey(key)) {
           fields[key]!.text = textValue;
         } else {
@@ -95,10 +131,10 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
       }
     } catch (e) {
       isOpen = true;
-      for (final String key in labels.keys) {
+      for (final String key in _fieldKeys) {
         fields.putIfAbsent(
           key,
-          () => TextEditingController(text: key == 'currency' ? 'VND' : ''),
+          () => TextEditingController(text: key == 'currency' ? 'EUR' : ''),
         );
       }
       _notify('$e', isError: true);
@@ -109,29 +145,57 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
   String? validate(String key, String? input) {
     final String value = input?.trim() ?? '';
     if (key == 'store_name') {
-      if (value.isEmpty) return 'Vui lòng nhập tên cửa hàng';
-      if (value.length > 150) return 'Tên cửa hàng tối đa 150 ký tự';
+      if (value.isEmpty) {
+        return tr(
+          'Bitte den Namen des Restaurants eingeben',
+          'Please enter the store name',
+          'Vui lòng nhập tên cửa hàng',
+        );
+      }
+      if (value.length > 150) {
+        return tr(
+          'Name darf maximal 150 Zeichen lang sein',
+          'Store name must be at most 150 characters',
+          'Tên cửa hàng tối đa 150 ký tự',
+        );
+      }
     }
     if (key == 'email' &&
         value.isNotEmpty &&
         !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)) {
-      return 'Email chưa đúng định dạng (ví dụ: lienhe@nhahang.vn)';
+      return tr(
+        'Ungültiges E-Mail-Format (z. B. kontakt@restaurant.de)',
+        'Invalid email format (e.g. contact@restaurant.com)',
+        'Email chưa đúng định dạng (ví dụ: lienhe@nhahang.vn)',
+      );
     }
     if (key == 'phone' && value.isNotEmpty) {
       final String digits = value.replaceAll(RegExp(r'\D'), '');
       if (digits.length < 8 ||
           digits.length > 15 ||
           !RegExp(r'^[+\d() .-]+$').hasMatch(value)) {
-        return 'Nhập số điện thoại gồm 8–15 chữ số';
+        return tr(
+          'Bitte eine gültige Telefonnummer mit 8–15 Ziffern eingeben',
+          'Enter a valid phone number with 8–15 digits',
+          'Nhập số điện thoại gồm 8–15 chữ số',
+        );
       }
     }
     if (key == 'tax_code' &&
         value.isNotEmpty &&
         !RegExp(r'^[A-Za-z0-9.-]{5,20}$').hasMatch(value)) {
-      return 'Mã số thuế gồm 5–20 ký tự chữ, số, dấu chấm hoặc gạch ngang';
+      return tr(
+        'Steuernummer muss 5–20 Zeichen (Buchstaben, Ziffern, . oder -) enthalten',
+        'Tax ID must contain 5–20 alphanumeric characters, dots, or hyphens',
+        'Mã số thuế gồm 5–20 ký tự chữ, số, dấu chấm hoặc gạch ngang',
+      );
     }
     if (key == 'currency' && !RegExp(r'^[A-Za-z]{3}$').hasMatch(value)) {
-      return 'Nhập mã tiền tệ gồm đúng 3 chữ cái, ví dụ: VND';
+      return tr(
+        'Bitte 3-stelligen Währungscode eingeben, z. B. EUR',
+        'Enter a 3-letter currency code, e.g. EUR',
+        'Nhập mã tiền tệ gồm đúng 3 chữ cái, ví dụ: EUR',
+      );
     }
     return null;
   }
@@ -148,7 +212,13 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
               : entry.value.text.trim(),
         'is_open': isOpen ? '1' : '0',
       });
-      _notify('Đã lưu cấu hình thông tin cửa hàng thành công!');
+      _notify(
+        tr(
+          'Geschäftseinstellungen erfolgreich gespeichert!',
+          'Store settings saved successfully!',
+          'Đã lưu cấu hình thông tin cửa hàng thành công!',
+        ),
+      );
     } catch (e) {
       _notify('$e', isError: true);
     }
@@ -215,7 +285,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
       onChanged: (_) => setState(() {}),
       validator: (String? value) => validate(key, value),
       decoration: InputDecoration(
-        labelText: labels[key],
+        labelText: _labelFor(key),
         helperText: helper,
         prefixIcon: Icon(icon),
       ),
@@ -231,14 +301,39 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
     final bool isMobile = MediaQuery.sizeOf(context).width < 680;
     final String previewName =
         (fields['store_name']?.text.trim() ?? '').isEmpty
-            ? 'Restaurant POS'
+            ? "L'Âme & Lửa"
             : fields['store_name']!.text.trim();
     final String previewAddress = fields['address']?.text.trim() ?? '';
     final String previewPhone = fields['phone']?.text.trim() ?? '';
     final String previewFooter =
         (fields['receipt_footer']?.text.trim() ?? '').isEmpty
-            ? 'Cảm ơn Quý khách và hẹn gặp lại!'
+            ? tr(
+                'Vielen Dank für Ihren Besuch und bis bald!',
+                'Thank you for dining with us — see you soon!',
+                'Cảm ơn Quý khách và hẹn gặp lại!',
+              )
             : fields['receipt_footer']!.text.trim();
+
+    final String phoneHelper = tr(
+      'Reservierungs-Hotline (z. B. +49 30 12345678)',
+      'Reservation hotline (e.g. +49 30 12345678)',
+      'Số hotline hỗ trợ đặt bàn (ví dụ: 0901234567)',
+    );
+    final String emailHelper = tr(
+      'Kontakt-E-Mail für Gästeanfragen (z. B. kontakt@lame-lua.de)',
+      'Customer inquiry email (e.g. contact@lame-lua.de)',
+      'Email nhận phản hồi khách hàng (ví dụ: cskh@quanan.vn)',
+    );
+    final String taxHelper = tr(
+      'Steuernummer 5–20 Zeichen (optional)',
+      'Tax ID 5–20 characters (optional)',
+      'Mã số thuế 5–20 ký tự (bỏ trống nếu chưa đăng ký)',
+    );
+    final String currencyHelper = tr(
+      '3-stelliger ISO-Währungscode, Standard: EUR',
+      '3-letter ISO currency code, default: EUR',
+      'Mã tiền tệ quốc tế 3 ký tự, mặc định: EUR',
+    );
 
     return Padding(
       padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -272,21 +367,29 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Flexible(
+                      Flexible(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Cấu hình Cửa hàng',
-                              style: TextStyle(
+                              tr(
+                                'Geschäftseinstellungen',
+                                'Store Settings',
+                                'Cấu hình Cửa hàng',
+                              ),
+                              style: const TextStyle(
                                 color: AppTheme.textPrimary,
                                 fontSize: 21,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             Text(
-                              'Đồng bộ thông tin thương hiệu trên Cổng chào, Thực đơn khách hàng và Hóa đơn in.',
-                              style: TextStyle(
+                              tr(
+                                'Markenprofil für Gäste-Website, Online-Speisekarte und Kassenbon synchronisieren.',
+                                'Synchronize brand info across Customer Website, digital menu, and printed receipts.',
+                                'Đồng bộ thông tin thương hiệu trên Cổng chào, Thực đơn khách hàng và Hóa đơn in.',
+                              ),
+                              style: const TextStyle(
                                 color: AppTheme.textMuted,
                                 fontSize: 13,
                               ),
@@ -304,12 +407,16 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                     OutlinedButton.icon(
                       onPressed: saving ? null : load,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Tải lại'),
+                      label: Text(tr('Neu laden', 'Reload', 'Tải lại')),
                     ),
                     FilledButton.icon(
                       onPressed: saving ? null : save,
                       icon: const Icon(Icons.save_outlined, size: 19),
-                      label: Text(saving ? 'Đang lưu...' : 'Lưu thay đổi'),
+                      label: Text(
+                        saving
+                            ? tr('Speichert...', 'Saving...', 'Đang lưu...')
+                            : tr('Speichern', 'Save Changes', 'Lưu thay đổi'),
+                      ),
                     ),
                   ],
                 ),
@@ -346,17 +453,29 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                       ),
                       title: Text(
                         isOpen
-                            ? 'Trạng thái phục vụ: Đang mở cửa đón khách'
-                            : 'Trạng thái phục vụ: Tạm nghỉ nhận đơn trực tuyến',
+                            ? tr(
+                                'Betriebsstatus: Geöffnet für Gäste & Bestellungen',
+                                'Service Status: Open for Guests & Orders',
+                                'Trạng thái phục vụ: Đang mở cửa đón khách',
+                              )
+                            : tr(
+                                'Betriebsstatus: Online-Bestellungen pausiert',
+                                'Service Status: Online Ordering Paused',
+                                'Trạng thái phục vụ: Tạm nghỉ nhận đơn trực tuyến',
+                              ),
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15.5,
                           color: AppTheme.textPrimary,
                         ),
                       ),
-                      subtitle: const Text(
-                        'Đồng bộ trực tiếp lên Cổng chào và chặn/mở nhận đơn từ Thực đơn tại bàn của khách.',
-                        style: TextStyle(
+                      subtitle: Text(
+                        tr(
+                          'Direkte Synchronisation mit der Gäste-Website und der Tischbestellung.',
+                          'Syncs immediately to the Customer Website and table ordering menu.',
+                          'Đồng bộ trực tiếp lên Cổng chào và chặn/mở nhận đơn từ Thực đơn tại bàn của khách.',
+                        ),
+                        style: const TextStyle(
                           fontSize: 13,
                           color: AppTheme.textMuted,
                         ),
@@ -376,16 +495,26 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                         children: <Widget>[
                           _sectionHeader(
                             icon: Icons.campaign_outlined,
-                            title: '1. Thông tin Thương hiệu & Liên hệ',
-                            description:
-                                'Tên quán, địa chỉ và số hotline sẽ hiển thị trực tiếp cho khách xem thực đơn trực tuyến cũng như phần đầu phiếu thanh toán.',
+                            title: tr(
+                              '1. Markenprofil & Kontaktdaten',
+                              '1. Brand Profile & Contact Details',
+                              '1. Thông tin Thương hiệu & Liên hệ',
+                            ),
+                            description: tr(
+                              'Restaurantname, Adresse und Hotline erscheinen auf der Gäste-Website sowie im Kopfbereich jedes Kassenbons.',
+                              'Restaurant name, address, and hotline appear on the Customer Website and at the top of every receipt.',
+                              'Tên quán, địa chỉ và số hotline sẽ hiển thị trực tiếp cho khách xem thực đơn trực tuyến cũng như phần đầu phiếu thanh toán.',
+                            ),
                           ),
                           const SizedBox(height: 20),
                           _buildField(
                             'store_name',
                             icon: Icons.store_mall_directory_outlined,
-                            helper:
-                                'Tên chính thức hiển thị trên toàn bộ hệ thống',
+                            helper: tr(
+                              'Offizieller Name im gesamten System',
+                              'Official name displayed across the entire system',
+                              'Tên chính thức hiển thị trên toàn bộ hệ thống',
+                            ),
                             maxLength: 150,
                           ),
                           const SizedBox(height: 16),
@@ -400,15 +529,13 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                     _buildField(
                                       'phone',
                                       icon: Icons.phone_in_talk_outlined,
-                                      helper:
-                                          'Số hotline hỗ trợ đặt bàn (ví dụ: 0901234567)',
+                                      helper: phoneHelper,
                                     ),
                                     const SizedBox(height: 16),
                                     _buildField(
                                       'email',
                                       icon: Icons.email_outlined,
-                                      helper:
-                                          'Email nhận phản hồi khách hàng (ví dụ: cskh@quanan.vn)',
+                                      helper: emailHelper,
                                     ),
                                   ],
                                 );
@@ -420,8 +547,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                     child: _buildField(
                                       'phone',
                                       icon: Icons.phone_in_talk_outlined,
-                                      helper:
-                                          'Số hotline hỗ trợ đặt bàn (ví dụ: 0901234567)',
+                                      helper: phoneHelper,
                                     ),
                                   ),
                                   const SizedBox(width: 16),
@@ -429,8 +555,7 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                     child: _buildField(
                                       'email',
                                       icon: Icons.email_outlined,
-                                      helper:
-                                          'Email nhận phản hồi khách hàng (ví dụ: cskh@quanan.vn)',
+                                      helper: emailHelper,
                                     ),
                                   ),
                                 ],
@@ -441,8 +566,11 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                           _buildField(
                             'address',
                             icon: Icons.location_on_outlined,
-                            helper:
-                                'Địa chỉ chi tiết để in lên hóa đơn và hướng dẫn khách tìm đường',
+                            helper: tr(
+                              'Vollständige Adresse für Kassenbons und Anfahrtsbeschreibung',
+                              'Full street address for printed receipts and guest directions',
+                              'Địa chỉ chi tiết để in lên hóa đơn và hướng dẫn khách tìm đường',
+                            ),
                           ),
                         ],
                       ),
@@ -457,10 +585,16 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                         children: <Widget>[
                           _sectionHeader(
                             icon: Icons.receipt_long_outlined,
-                            title:
-                                '2. Thông tin Thuế, Tiền tệ & Chân trang Hóa đơn',
-                            description:
-                                'Thiết lập mã số thuế doanh nghiệp/hộ kinh doanh, mã tiền tệ chuẩn 3 chữ cái và lời chào in ở cuối mỗi tờ hóa đơn.',
+                            title: tr(
+                              '2. Steuern, Währung & Bon-Fußzeile',
+                              '2. Tax, Currency & Receipt Footer',
+                              '2. Thông tin Thuế, Tiền tệ & Chân trang Hóa đơn',
+                            ),
+                            description: tr(
+                              'Steuernummer, 3-stelliger ISO-Währungscode (EUR) und Grußtext am Ende jedes Kassenbons.',
+                              'Business tax number, 3-letter ISO currency code (EUR), and greeting printed at the bottom of receipts.',
+                              'Thiết lập mã số thuế doanh nghiệp/hộ kinh doanh, mã tiền tệ chuẩn 3 chữ cái và lời chào in ở cuối mỗi tờ hóa đơn.',
+                            ),
                           ),
                           const SizedBox(height: 20),
                           LayoutBuilder(
@@ -474,15 +608,13 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                     _buildField(
                                       'tax_code',
                                       icon: Icons.verified_outlined,
-                                      helper:
-                                          'Mã số thuế 5–20 ký tự (bỏ trống nếu chưa đăng ký)',
+                                      helper: taxHelper,
                                     ),
                                     const SizedBox(height: 16),
                                     _buildField(
                                       'currency',
-                                      icon: Icons.payments_outlined,
-                                      helper:
-                                          'Mã tiền tệ quốc tế 3 ký tự, mặc định: VND',
+                                      icon: Icons.euro_rounded,
+                                      helper: currencyHelper,
                                     ),
                                   ],
                                 );
@@ -494,17 +626,15 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                     child: _buildField(
                                       'tax_code',
                                       icon: Icons.verified_outlined,
-                                      helper:
-                                          'Mã số thuế 5–20 ký tự (bỏ trống nếu chưa đăng ký)',
+                                      helper: taxHelper,
                                     ),
                                   ),
                                   const SizedBox(width: 16),
                                   Expanded(
                                     child: _buildField(
                                       'currency',
-                                      icon: Icons.payments_outlined,
-                                      helper:
-                                          'Mã tiền tệ quốc tế 3 ký tự, mặc định: VND',
+                                      icon: Icons.euro_rounded,
+                                      helper: currencyHelper,
                                     ),
                                   ),
                                 ],
@@ -516,8 +646,11 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                             'receipt_footer',
                             icon: Icons.favorite_border_rounded,
                             maxLines: 2,
-                            helper:
-                                'Ví dụ: Cảm ơn Quý khách và hẹn gặp lại! Wifi: NhaHang123',
+                            helper: tr(
+                              'Beispiel: Vielen Dank für Ihren Besuch! WLAN: LameLuaGuest',
+                              'Example: Thank you for dining with us! Wi-Fi: LameLuaGuest',
+                              'Ví dụ: Cảm ơn Quý khách và hẹn gặp lại! Wifi: NhaHang123',
+                            ),
                           ),
                           const SizedBox(height: 20),
                           Container(
@@ -530,9 +663,13 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                             ),
                             child: Column(
                               children: <Widget>[
-                                const Text(
-                                  'XEM TRƯỚC MẪU HIỂN THỊ HÓA ĐƠN',
-                                  style: TextStyle(
+                                Text(
+                                  tr(
+                                    'VORSCHAU KASSENBON-LAYOUT',
+                                    'RECEIPT HEADER & FOOTER PREVIEW',
+                                    'XEM TRƯỚC MẪU HIỂN THỊ HÓA ĐƠN',
+                                  ),
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.7,
@@ -601,8 +738,16 @@ class _StoreSettingsPageState extends State<StoreSettingsPage> {
                                 icon: const Icon(Icons.save_outlined, size: 19),
                                 label: Text(
                                   saving
-                                      ? 'Đang lưu cấu hình...'
-                                      : 'Lưu thay đổi cấu hình',
+                                      ? tr(
+                                          'Einstellungen werden gespeichert...',
+                                          'Saving settings...',
+                                          'Đang lưu cấu hình...',
+                                        )
+                                      : tr(
+                                          'Einstellungen speichern',
+                                          'Save Store Settings',
+                                          'Lưu thay đổi cấu hình',
+                                        ),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                   ),

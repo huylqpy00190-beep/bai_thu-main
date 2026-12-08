@@ -44,10 +44,17 @@ export function resolveMediaUrl(url?: string | null): string {
   return clean.startsWith('/') ? `${API_BASE}${clean}` : `${API_BASE}/${clean}`;
 }
 
+const euroFormatter = new Intl.NumberFormat('de-DE', {
+  style: 'currency',
+  currency: 'EUR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export function formatCurrency(amount: number | string | undefined | null): string {
   const numVal = typeof amount === 'number' ? amount : Number(amount || 0);
-  if (!Number.isFinite(numVal)) return '0 ₫';
-  return `${Math.round(numVal).toLocaleString('vi-VN')} ₫`;
+  if (!Number.isFinite(numVal)) return '0,00 €';
+  return euroFormatter.format(numVal).replace(/\u00a0/g, ' ');
 }
 
 export function toBool(val: unknown): boolean {

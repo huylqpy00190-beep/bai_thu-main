@@ -5,11 +5,13 @@ import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
 import { ApiService, formatCurrency, resolveMediaUrl, toBool } from '../../services/api';
 import type { ProductDetail } from '../../types/models';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export function DishDetailModal() {
   const { activeDishId, closeDishDetail, openDishDetail } = useStore();
   const { addItem, openCart } = useCart();
   const { notify } = useToast();
+  const { tr, td } = useLanguage();
 
   const [detail, setDetail] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -39,7 +41,11 @@ export function DishDetailModal() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Không tải được chi tiết món.');
+          setError(
+            err instanceof Error
+              ? err.message
+              : tr('Gerichtsdaten konnten nicht geladen werden.', 'Could not load dish details.', 'Không tải được thông tin món ăn.')
+          );
           setLoading(false);
         }
       });
@@ -47,7 +53,7 @@ export function DishDetailModal() {
     return () => {
       cancelled = true;
     };
-  }, [activeDishId]);
+  }, [activeDishId, tr]);
 
   useEffect(() => {
     if (!activeDishId) return;
@@ -77,16 +83,30 @@ export function DishDetailModal() {
       .join(', ');
     const ok = addItem(detail, qty, combinedNote);
     if (ok) {
-      notify(`Đã thêm ${qty}x ${detail.product_name}`, {
-        kind: 'success',
-        description: combinedNote
-          ? `Ghi chú bếp: ${combinedNote}`
-          : 'Món đã nằm trong Khay chọn món của Quý khách.',
-      });
+      notify(
+        tr(
+          `${qty}x ${td(detail.product_name)} hinzugefügt`,
+          `Added ${qty}x ${td(detail.product_name)}`,
+          `Đã thêm ${qty}x ${detail.product_name}`
+        ),
+        {
+          kind: 'success',
+          description: combinedNote
+            ? `${tr('Küchennotiz', 'Kitchen note', 'Ghi chú cho bếp')}: ${combinedNote}`
+            : tr('Zu Ihrer Auswahl hinzugefügt.', 'Added to your order.', 'Món đã được thêm vào giỏ món của bạn.'),
+        }
+      );
       closeDishDetail();
       openCart();
     } else {
-      notify('Không thể thêm vượt số lượng tồn kho hiện tại', { kind: 'error' });
+      notify(
+        tr(
+          'Menge überschreitet die aktuelle Tagesverfügbarkeit',
+          'Quantity exceeds current daily availability',
+          'Số lượng vượt quá số phần hiện còn trong ngày'
+        ),
+        { kind: 'error' }
+      );
     }
   };
 
@@ -99,14 +119,19 @@ export function DishDetailModal() {
     : [];
 
   return (
-    <div className="atelier-modal" role="dialog" aria-modal="true" aria-label="Chi tiết món ăn">
+    <div
+      className="atelier-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={tr('Gerichtsdetails', 'Dish details', 'Chi tiết món ăn')}
+    >
       <div className="atelier-modal__backdrop" onClick={closeDishDetail} />
       <div className="atelier-modal__drawer">
         <button
           type="button"
           className="atelier-modal__close"
           onClick={closeDishDetail}
-          aria-label="Đóng chi tiết món ăn"
+          aria-label={tr('Schließen', 'Close', 'Đóng chi tiết món ăn')}
         >
           <X size={19} />
         </button>
@@ -119,9 +144,9 @@ export function DishDetailModal() {
           </div>
         ) : error ? (
           <div style={{ padding: '3rem 2rem', textAlign: 'center' }}>
-            <p style={{ color: '#f27483', marginBottom: '1rem' }}>{error}</p>
+            <p style={{ color: '#ff8585', marginBottom: '1rem' }}>{error}</p>
             <button type="button" className="btn-luxury btn-luxury--outline" onClick={closeDishDetail}>
-              Đóng
+              {tr('Schließen', 'Close', 'Đóng lại')}
             </button>
           </div>
         ) : detail ? (
@@ -129,33 +154,33 @@ export function DishDetailModal() {
             <div className="atelier-modal__hero">
               <img
                 src={resolveMediaUrl(detail.image_url)}
-                alt={detail.product_name}
+                alt={td(detail.product_name)}
               />
               <div className="atelier-modal__hero-badges">
                 {toBool(detail.is_featured) && (
                   <span className="badge-pill badge-pill--gold">
-                    <Flame size={12} /> Signature
+                    <Flame size={12} /> {tr('Empfehlung', 'Signature', 'Món đặc sắc')}
                   </span>
                 )}
                 {detail.happy_hour_percent && detail.happy_hour_percent > 0 ? (
                   <span className="badge-pill badge-pill--wine">
-                    <Sparkles size={12} /> -{detail.happy_hour_percent}% Giờ vàng
+                    <Sparkles size={12} /> -{detail.happy_hour_percent}% Happy Hour
                   </span>
                 ) : null}
               </div>
             </div>
 
             <div className="atelier-modal__body">
-              <div className="font-mono" style={{ fontSize: '0.73rem', letterSpacing: '0.18em', color: 'var(--gold-400)', textTransform: 'uppercase' }}>
-                {detail.category_name}
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.12em', color: 'var(--gold-300)', textTransform: 'uppercase' }}>
+                {td(detail.category_name)}
               </div>
 
-              <h2 className="font-display" style={{ fontSize: '2.05rem', marginTop: '0.35rem', lineHeight: 1.15 }}>
-                {detail.product_name}
+              <h2 className="font-display" style={{ fontSize: '1.9rem', marginTop: '0.35rem', lineHeight: 1.22 }}>
+                {td(detail.product_name)}
               </h2>
 
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.85rem', marginTop: '0.85rem', flexWrap: 'wrap' }}>
-                <span className="font-mono" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--gold-300)' }}>
+                <span className="font-mono" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--gold-300)' }}>
                   {formatCurrency(detail.price)}
                 </span>
                 {detail.original_price > detail.price && (
@@ -163,9 +188,17 @@ export function DishDetailModal() {
                     {formatCurrency(detail.original_price)}
                   </span>
                 )}
-                <span className="font-mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Clock size={13} /> Chuẩn bị ~{detail.prep_time_minutes || 15} phút •{' '}
-                  {maxStock > 0 ? `Còn ${maxStock} phần` : 'Tạm hết hàng'}
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}>
+                  <Clock size={13} />{' '}
+                  {tr(
+                    `Zubereitung ca. ${detail.prep_time_minutes || 15} Min.`,
+                    `Prep ~${detail.prep_time_minutes || 15} min`,
+                    `Chế biến ~${detail.prep_time_minutes || 15} phút`
+                  )}{' '}
+                  •{' '}
+                  {maxStock > 0
+                    ? tr(`${maxStock} verfügbar`, `${maxStock} available`, `Còn ${maxStock} phần`)
+                    : tr('Ausverkauft', 'Sold out', 'Tạm hết món')}
                 </span>
               </div>
 
@@ -175,29 +208,35 @@ export function DishDetailModal() {
                     <span
                       key={tag}
                       style={{
-                        fontSize: '0.72rem',
-                        padding: '0.22rem 0.6rem',
+                        fontSize: '0.75rem',
+                        padding: '0.24rem 0.65rem',
                         borderRadius: '99px',
+                        background: 'rgba(255, 248, 238, 0.05)',
                         border: '1px solid var(--border-strong)',
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      {tag}
+                      {td(tag)}
                     </span>
                   ))}
                 </div>
               )}
 
               <p style={{ marginTop: '1.15rem', fontSize: '0.96rem', color: 'var(--text-secondary)', lineHeight: 1.75 }}>
-                {detail.description ||
-                  'Món ăn được chế biến trực tiếp khi Quý khách gọi món từ nguồn nguyên liệu tươi tuyển chọn trong ngày.'}
+                {detail.description
+                  ? td(detail.description)
+                  : tr(
+                      'Frisch auf Bestellung aus ausgewählten Tageszutaten zubereitet.',
+                      'Freshly prepared to order from selected daily ingredients.',
+                      'Món ăn được đầu bếp chế biến nóng ngay khi gọi món từ nguồn nguyên liệu tươi tuyển chọn trong ngày.'
+                    )}
               </p>
 
-              {/* Chef's Taste Preferences from Backend item_notes */}
+              {/* Taste Preferences */}
               {detail.applicable_notes && detail.applicable_notes.length > 0 && (
                 <div style={{ marginTop: '1.6rem' }}>
                   <div className="field-label" style={{ marginBottom: '0.6rem' }}>
-                    Tùy chọn khẩu vị cho Bếp trưởng
+                    {tr('Zubereitungswünsche wählen', 'Preparation preferences', 'Tùy chọn khẩu vị khi chế biến')}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                     {detail.applicable_notes.map((n) => {
@@ -211,21 +250,21 @@ export function DishDetailModal() {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.35rem',
-                            padding: '0.45rem 0.8rem',
+                            padding: '0.46rem 0.85rem',
                             borderRadius: '99px',
-                            fontSize: '0.8rem',
+                            fontSize: '0.82rem',
                             border: active
                               ? '1px solid var(--gold-300)'
                               : '1px solid var(--border-strong)',
                             background: active
-                              ? 'rgba(200, 164, 107, 0.18)'
-                              : 'rgba(255, 255, 255, 0.03)',
+                              ? 'rgba(227, 162, 74, 0.2)'
+                              : 'rgba(255, 255, 255, 0.035)',
                             color: active ? 'var(--gold-200)' : 'var(--text-secondary)',
                             transition: 'all 0.2s ease',
                           }}
                         >
                           {active && <Check size={13} />}
-                          {n.content}
+                          {td(n.content)}
                         </button>
                       );
                     })}
@@ -235,7 +274,11 @@ export function DishDetailModal() {
 
               <div className="field-group" style={{ marginTop: '1.25rem' }}>
                 <label className="field-label" htmlFor="dish-custom-note">
-                  Ghi chú riêng (dị ứng / yêu cầu thêm)
+                  {tr(
+                    'Zusätzliche Notiz an die Küche (Allergien / Sonderwünsche)',
+                    'Additional kitchen note (allergies / special requests)',
+                    'Ghi chú thêm cho nhà bếp (dị ứng / yêu cầu riêng)'
+                  )}
                 </label>
                 <input
                   id="dish-custom-note"
@@ -243,16 +286,20 @@ export function DishDetailModal() {
                   maxLength={140}
                   value={customNote}
                   onChange={(e) => setCustomNote(e.target.value)}
-                  placeholder="Ví dụ: Không rắc tiêu, phục vụ đầu bữa..."
+                  placeholder={tr(
+                    'z. B. ohne Pfeffer, Sauce separat, als Vorspeise servieren...',
+                    'e.g. no black pepper, sauce on the side, serve first...',
+                    'Ví dụ: Không rắc tiêu, để riêng sốt, mang ra đầu bữa...'
+                  )}
                   className="field-input"
                 />
               </div>
 
-              {/* Sommelier / Chef Pairings */}
+              {/* Dish / Drink Pairings */}
               {detail.pairings && detail.pairings.length > 0 && (
                 <div style={{ marginTop: '1.85rem', paddingTop: '1.35rem', borderTop: '1px solid var(--border-subtle)' }}>
                   <div className="field-label" style={{ marginBottom: '0.8rem' }}>
-                    Gợi ý thưởng thức kết hợp
+                    {tr('Passende Begleitung & Getränke', 'Recommended Pairings', 'Món & đồ uống dùng kèm hợp vị')}
                   </div>
                   <div style={{ display: 'grid', gap: '0.65rem' }}>
                     {detail.pairings.map((p) => (
@@ -264,23 +311,23 @@ export function DishDetailModal() {
                           display: 'flex',
                           alignItems: 'center',
                           gap: '0.8rem',
-                          padding: '0.55rem',
-                          borderRadius: '10px',
-                          background: 'rgba(255, 255, 255, 0.03)',
+                          padding: '0.58rem',
+                          borderRadius: '12px',
+                          background: 'rgba(255, 248, 238, 0.04)',
                           border: '1px solid var(--border-subtle)',
                           textAlign: 'left',
                         }}
                       >
                         <img
                           src={resolveMediaUrl(p.image_url)}
-                          alt={p.product_name}
-                          style={{ width: '52px', height: '52px', borderRadius: '8px', objectFit: 'cover' }}
+                          alt={td(p.product_name)}
+                          style={{ width: '52px', height: '52px', borderRadius: '9px', objectFit: 'cover' }}
                         />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {p.product_name}
+                          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'normal', lineHeight: 1.38 }}>
+                            {td(p.product_name)}
                           </div>
-                          <div className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--gold-400)', marginTop: '2px' }}>
+                          <div className="font-mono" style={{ fontSize: '0.8rem', color: 'var(--gold-300)', marginTop: '2px' }}>
                             {formatCurrency(p.price)}
                           </div>
                         </div>
@@ -298,7 +345,7 @@ export function DishDetailModal() {
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   disabled={qty <= 1}
-                  aria-label="Giảm số lượng"
+                  aria-label={tr('Menge verringern', 'Decrease', 'Giảm số lượng')}
                 >
                   <Minus size={15} />
                 </button>
@@ -307,7 +354,7 @@ export function DishDetailModal() {
                   type="button"
                   onClick={() => setQty((q) => Math.min(Math.max(1, maxStock), q + 1))}
                   disabled={qty >= maxStock}
-                  aria-label="Tăng số lượng"
+                  aria-label={tr('Menge erhöhen', 'Increase', 'Tăng số lượng')}
                 >
                   <Plus size={15} />
                 </button>
@@ -323,8 +370,12 @@ export function DishDetailModal() {
                 <ShoppingBag size={16} />
                 <span>
                   {maxStock <= 0
-                    ? 'Tạm hết hàng'
-                    : `Thêm vào khay • ${formatCurrency(detail.price * qty)}`}
+                    ? tr('Derzeit ausverkauft', 'Sold Out', 'Tạm hết món')
+                    : tr(
+                        `Hinzufügen • ${formatCurrency(detail.price * qty)}`,
+                        `Add to Order • ${formatCurrency(detail.price * qty)}`,
+                        `Thêm vào giỏ món • ${formatCurrency(detail.price * qty)}`
+                      )}
                 </span>
               </button>
             </div>

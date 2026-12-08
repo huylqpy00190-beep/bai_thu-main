@@ -16,6 +16,7 @@ import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { ApiService, formatCurrency, resolveMediaUrl } from '../../services/api';
 import type { PublicOrderRecord } from '../../types/models';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export function CartDrawer() {
   const {
@@ -37,6 +38,7 @@ export function CartDrawer() {
   } = useCart();
   const { store, tables, coupons, refreshTables, refreshAll } = useStore();
   const { notify } = useToast();
+  const { tr, td } = useLanguage();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'PREORDER' | 'DINE_IN'>('PREORDER');
@@ -68,33 +70,83 @@ export function CartDrawer() {
 
   if (!isCartOpen) return null;
 
+  const orderStatusLabel = (status: string) => {
+    switch (status) {
+      case 'OPEN':
+        return tr('In Vorbereitung', 'Preparing order', 'Đang chuẩn bị món');
+      case 'PREPARING':
+        return tr('Küche bereitet zu', 'Kitchen cooking', 'Bếp đang chế biến');
+      case 'SERVED':
+        return tr('Serviert', 'Served', 'Đã lên đủ món');
+      case 'COMPLETED':
+      case 'PAID':
+        return tr('Abgeschlossen', 'Completed', 'Đã hoàn tất');
+      case 'CANCELLED':
+        return tr('Storniert', 'Cancelled', 'Đã hủy');
+      default:
+        return status;
+    }
+  };
+
   const availableTables = tables.filter((t) => t.status === 'AVAILABLE');
   const { discountAmount, appliedCoupon, reason } = evaluateDiscount(coupons);
-  const finalPayable = Math.max(0, grossTotal - discountAmount);
+  const finalPayable = Math.max(0, Math.round((grossTotal - discountAmount) * 100) / 100);
 
   const handleGoPreorderReservation = () => {
     closeCart();
     navigate('/reservation?with_preorder=1');
-    notify('Danh sách món đã được đính kèm vào phiếu Đặt bàn', {
-      kind: 'info',
-      description: 'Vui lòng chọn ngày giờ để Bếp trưởng chuẩn bị sẵn khi Quý khách tới.',
-    });
+    notify(
+      tr(
+        'Speisenauswahl Ihrer Reservierung beigefügt',
+        'Dishes attached to your reservation',
+        'Đã đính kèm danh sách món vào phiếu đặt bàn'
+      ),
+      {
+        kind: 'info',
+        description: tr(
+          'Wählen Sie nun Datum und Uhrzeit, damit wir alles frisch vorbereiten.',
+          'Simply choose your date and time so our kitchen can prepare ahead.',
+          'Bạn chỉ cần chọn ngày giờ để nhà hàng chuẩn bị sẵn khi bạn tới.'
+        ),
+      }
+    );
   };
 
   const handleSubmitDineInOrder = async () => {
     if (!store.is_open) {
-      notify('Nhà hàng hiện đang tạm nghỉ nhận đơn tại bàn', {
-        kind: 'error',
-        description: 'Quý khách có thể chuyển sang Đặt bàn trước cho khung giờ tới.',
-      });
+      notify(
+        tr(
+          'Tischbestellung ist derzeit pausiert',
+          'Dine-in ordering is currently paused',
+          'Nhà hàng hiện đang tạm nghỉ nhận đơn tại bàn'
+        ),
+        {
+          kind: 'error',
+          description: tr(
+            'Wechseln Sie gerne zur Vorbestellung mit Tischreservierung.',
+            'You can switch to Pre-order with a table reservation instead.',
+            'Bạn có thể chuyển sang Đặt bàn trước cho khung giờ mở cửa tiếp theo.'
+          ),
+        }
+      );
       return;
     }
     if (!selectedTableId) {
-      notify('Vui lòng chọn đúng bàn Quý khách đang ngồi', { kind: 'error' });
+      notify(
+        tr(
+          'Bitte wählen Sie Ihren aktuellen Tisch aus',
+          'Please select the table where you are seated',
+          'Vui lòng chọn đúng số bàn bạn đang ngồi'
+        ),
+        { kind: 'error' }
+      );
       return;
     }
     if (guestPhone.trim() && !/^\+?[0-9() .-]{8,20}$/.test(guestPhone.trim())) {
-      notify('Số điện thoại chưa đúng định dạng', { kind: 'error' });
+      notify(
+        tr('Ungültige Telefonnummer', 'Invalid phone number format', 'Số điện thoại chưa đúng định dạng'),
+        { kind: 'error' }
+      );
       return;
     }
 
@@ -117,22 +169,44 @@ export function CartDrawer() {
       setTrackedOrder(res.order);
       clearCart();
       await refreshAll();
-      notify(`Đã gửi yêu cầu gọi món • Mã ${res.order_code}`, {
-        kind: 'success',
-        description: 'Đơn món đã chuyển thẳng xuống Quầy POS & Bếp theo thời gian thực.',
-      });
+      notify(
+        tr(
+          `Bestellung gesendet • Nr. ${res.order_code}`,
+          `Order sent • Code ${res.order_code}`,
+          `Đã gửi yêu cầu gọi món • Mã ${res.order_code}`
+        ),
+        {
+          kind: 'success',
+          description: tr(
+            'Unsere Küche bereitet Ihre Speisen frisch für Ihren Tisch zu.',
+            'Our kitchen has received your order and is preparing your dishes.',
+            'Nhà hàng đã nhận đơn và đang chuẩn bị món cho bàn của bạn.'
+          ),
+        }
+      );
     } catch (err) {
-      notify('Không gửi được đơn gọi món', {
-        kind: 'error',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
-      });
+      notify(
+        tr('Bestellung konnte nicht gesendet werden', 'Could not submit order', 'Chưa gửi được yêu cầu gọi món'),
+        {
+          kind: 'error',
+          description:
+            err instanceof Error
+              ? err.message
+              : tr('Bitte versuchen Sie es gleich erneut.', 'Please try again shortly.', 'Vui lòng thử lại sau ít giây.'),
+        }
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="atelier-modal" role="dialog" aria-modal="true" aria-label="Khay chọn món">
+    <div
+      className="atelier-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={tr('Ihre Speisenauswahl', 'Your selected dishes', 'Giỏ món đã chọn')}
+    >
       <div className="atelier-modal__backdrop" onClick={closeCart} />
       <div className="atelier-modal__drawer" style={{ width: 'min(520px, 100vw)' }}>
         <div
@@ -145,17 +219,17 @@ export function CartDrawer() {
           }}
         >
           <div>
-            <span className="font-mono" style={{ fontSize: '0.68rem', letterSpacing: '0.2em', color: 'var(--gold-400)' }}>
-              TASTING TRAY &amp; ORDERING
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--gold-300)', textTransform: 'uppercase' }}>
+              {tr('Ausgewählte Gerichte', 'Selected Menu', 'Thực đơn đã chọn')}
             </span>
-            <h2 className="font-display" style={{ fontSize: '1.65rem', lineHeight: 1.15 }}>
-              Khay Tuyển Chọn Của Quý Khách
+            <h2 className="font-display" style={{ fontSize: '1.58rem', lineHeight: 1.2, marginTop: '2px' }}>
+              {tr('Ihre Bestellung', 'Your Order', 'Giỏ Món Của Bạn')}
             </h2>
           </div>
           <button
             type="button"
             onClick={closeCart}
-            aria-label="Đóng khay món"
+            aria-label={tr('Schließen', 'Close', 'Đóng giỏ món')}
             style={{
               width: '36px',
               height: '36px',
@@ -176,34 +250,40 @@ export function CartDrawer() {
               style={{
                 marginBottom: '1.25rem',
                 padding: '1rem 1.1rem',
-                borderRadius: '12px',
-                background: 'rgba(56, 161, 121, 0.1)',
-                border: '1px solid rgba(56, 161, 121, 0.38)',
+                borderRadius: '14px',
+                background: 'rgba(63, 168, 124, 0.14)',
+                border: '1px solid rgba(63, 168, 124, 0.42)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, color: '#6ee7b7' }}>
-                  <CheckCircle2 size={16} /> Đơn đang phục vụ: {trackedOrder.order_code}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.86rem', fontWeight: 600, color: '#7bf1be' }}>
+                  <CheckCircle2 size={16} />{' '}
+                  {tr('Aktive Bestellung', 'Active Order', 'Đơn đang phục vụ')}: {trackedOrder.order_code}
                 </span>
-                <span className="font-mono" style={{ fontSize: '0.75rem', color: 'var(--gold-300)' }}>
-                  {trackedOrder.status}
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gold-200)' }}>
+                  {orderStatusLabel(trackedOrder.status)}
                 </span>
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-                {trackedOrder.table_name ? `Bàn ${trackedOrder.table_name} • ` : ''}
-                Tổng đơn: <strong className="font-mono">{formatCurrency(trackedOrder.total_amount)}</strong>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
+                {trackedOrder.table_name ? `${td(trackedOrder.table_name)} • ` : ''}
+                {tr('Gesamtbetrag', 'Total', 'Tổng đơn')}:{' '}
+                <strong className="font-mono">{formatCurrency(trackedOrder.total_amount)}</strong>
               </div>
             </div>
           )}
 
           {items.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3.5rem 1rem' }}>
-              <ReceiptText size={40} color="var(--gold-400)" style={{ marginInline: 'auto', opacity: 0.7 }} />
-              <h3 className="font-display" style={{ fontSize: '1.55rem', marginTop: '1rem' }}>
-                Khay món đang trống
+              <ReceiptText size={42} color="var(--gold-300)" style={{ marginInline: 'auto', opacity: 0.78 }} />
+              <h3 className="font-display" style={{ fontSize: '1.5rem', marginTop: '1rem' }}>
+                {tr('Ihre Auswahl ist noch leer', 'Your order tray is empty', 'Chưa có món nào trong giỏ')}
               </h3>
-              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '0.45rem', lineHeight: 1.6 }}>
-                Hãy khám phá thực đơn để chọn món gọi trực tiếp tại bàn hoặc đặt chuẩn bị trước cho lịch hẹn tối nay.
+              <p style={{ fontSize: '0.92rem', color: 'var(--text-muted)', marginTop: '0.5rem', lineHeight: 1.65 }}>
+                {tr(
+                  'Entdecken Sie unsere Speisekarte für die Bestellung direkt am Tisch oder als Vorbestellung zu Ihrer Reservierung.',
+                  'Browse our menu to order directly to your table or pre-order alongside your reservation.',
+                  'Mời bạn xem thực đơn để chọn món gọi ngay tại bàn hoặc đặt chuẩn bị trước cùng lịch hẹn của mình.'
+                )}
               </p>
               <button
                 type="button"
@@ -214,7 +294,7 @@ export function CartDrawer() {
                 className="btn-luxury btn-luxury--gold"
                 style={{ marginTop: '1.4rem' }}
               >
-                Khám Phá Thực Đơn
+                {tr('Zur Speisekarte', 'Explore Menu', 'Xem thực đơn món ngon')}
               </button>
             </div>
           ) : (
@@ -225,9 +305,9 @@ export function CartDrawer() {
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
                   gap: '0.5rem',
-                  padding: '0.3rem',
-                  borderRadius: '12px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  padding: '0.32rem',
+                  borderRadius: '14px',
+                  background: 'rgba(255, 248, 238, 0.045)',
                   border: '1px solid var(--border-subtle)',
                   marginBottom: '1.25rem',
                 }}
@@ -240,16 +320,17 @@ export function CartDrawer() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '0.45rem',
-                    padding: '0.65rem 0.5rem',
-                    borderRadius: '9px',
-                    fontSize: '0.78rem',
+                    padding: '0.66rem 0.5rem',
+                    borderRadius: '10px',
+                    fontSize: '0.82rem',
                     fontWeight: 600,
-                    background: mode === 'PREORDER' ? 'rgba(200, 164, 107, 0.2)' : 'transparent',
+                    background: mode === 'PREORDER' ? 'rgba(227, 162, 74, 0.22)' : 'transparent',
                     color: mode === 'PREORDER' ? 'var(--gold-200)' : 'var(--text-muted)',
                     border: mode === 'PREORDER' ? '1px solid var(--gold-border-strong)' : '1px solid transparent',
                   }}
                 >
-                  <CalendarClock size={15} /> Đặt trước kèm bàn
+                  <CalendarClock size={15} />{' '}
+                  {tr('Mit Tisch reservieren', 'Pre-order with Table', 'Đặt trước kèm bàn')}
                 </button>
                 <button
                   type="button"
@@ -259,16 +340,17 @@ export function CartDrawer() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '0.45rem',
-                    padding: '0.65rem 0.5rem',
-                    borderRadius: '9px',
-                    fontSize: '0.78rem',
+                    padding: '0.66rem 0.5rem',
+                    borderRadius: '10px',
+                    fontSize: '0.82rem',
                     fontWeight: 600,
-                    background: mode === 'DINE_IN' ? 'rgba(200, 164, 107, 0.2)' : 'transparent',
+                    background: mode === 'DINE_IN' ? 'rgba(227, 162, 74, 0.22)' : 'transparent',
                     color: mode === 'DINE_IN' ? 'var(--gold-200)' : 'var(--text-muted)',
                     border: mode === 'DINE_IN' ? '1px solid var(--gold-border-strong)' : '1px solid transparent',
                   }}
                 >
-                  <UtensilsCrossed size={15} /> Gọi món tại bàn
+                  <UtensilsCrossed size={15} />{' '}
+                  {tr('Direkt am Tisch', 'Order at Table', 'Gọi món tại bàn')}
                 </button>
               </div>
 
@@ -278,50 +360,50 @@ export function CartDrawer() {
                   <div
                     key={it.product.product_id}
                     style={{
-                      padding: '0.85rem',
-                      borderRadius: '12px',
-                      background: 'rgba(255, 255, 255, 0.03)',
+                      padding: '0.9rem',
+                      borderRadius: '14px',
+                      background: 'rgba(255, 248, 238, 0.04)',
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
                     <div style={{ display: 'flex', gap: '0.85rem' }}>
                       <img
                         src={resolveMediaUrl(it.product.image_url)}
-                        alt={it.product.product_name}
-                        style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }}
+                        alt={td(it.product.product_name)}
+                        style={{ width: '64px', height: '64px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                          <h4 style={{ fontSize: '0.9rem', fontWeight: 600, lineHeight: 1.35 }}>
-                            {it.product.product_name}
+                          <h4 style={{ fontSize: '0.92rem', fontWeight: 600, lineHeight: 1.38 }}>
+                            {td(it.product.product_name)}
                           </h4>
                           <button
                             type="button"
                             onClick={() => removeItem(it.product.product_id)}
-                            aria-label="Xóa món"
+                            aria-label={tr('Entfernen', 'Remove', 'Xóa món')}
                             style={{ color: 'var(--text-muted)', flexShrink: 0 }}
                           >
                             <Trash2 size={15} />
                           </button>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.55rem' }}>
-                          <span className="font-mono" style={{ fontSize: '0.85rem', color: 'var(--gold-300)' }}>
+                          <span className="font-mono" style={{ fontSize: '0.88rem', color: 'var(--gold-300)' }}>
                             {formatCurrency(it.product.price * it.quantity)}
                           </span>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', border: '1px solid var(--border-strong)', borderRadius: '99px', padding: '0.2rem 0.55rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', border: '1px solid var(--border-strong)', borderRadius: '99px', padding: '0.22rem 0.6rem' }}>
                             <button
                               type="button"
                               onClick={() => updateQuantity(it.product.product_id, it.quantity - 1)}
-                              aria-label="Giảm"
+                              aria-label={tr('Weniger', 'Decrease', 'Giảm')}
                             >
                               <Minus size={13} />
                             </button>
-                            <span className="font-mono" style={{ fontSize: '0.8rem' }}>{it.quantity}</span>
+                            <span className="font-mono" style={{ fontSize: '0.82rem' }}>{it.quantity}</span>
                             <button
                               type="button"
                               onClick={() => updateQuantity(it.product.product_id, it.quantity + 1)}
                               disabled={it.quantity >= Math.floor(it.product.stock_quantity)}
-                              aria-label="Tăng"
+                              aria-label={tr('Mehr', 'Increase', 'Tăng')}
                             >
                               <Plus size={13} />
                             </button>
@@ -333,15 +415,19 @@ export function CartDrawer() {
                       type="text"
                       value={it.note}
                       onChange={(e) => updateItemNote(it.product.product_id, e.target.value)}
-                      placeholder="Ghi chú khẩu vị riêng cho món này..."
+                      placeholder={tr(
+                        'Anmerkung für dieses Gericht (z. B. Medium Rare, mild...)',
+                        'Note for this dish (e.g. medium rare, mild...)',
+                        'Ghi chú riêng cho món này (ít cay, chín vừa, không hành...)'
+                      )}
                       style={{
-                        marginTop: '0.6rem',
+                        marginTop: '0.65rem',
                         width: '100%',
-                        padding: '0.45rem 0.65rem',
-                        borderRadius: '6px',
-                        background: 'rgba(0,0,0,0.22)',
+                        padding: '0.48rem 0.7rem',
+                        borderRadius: '8px',
+                        background: 'rgba(0, 0, 0, 0.22)',
                         border: '1px solid var(--border-subtle)',
-                        fontSize: '0.78rem',
+                        fontSize: '0.8rem',
                         color: 'var(--text-secondary)',
                       }}
                     />
@@ -353,7 +439,8 @@ export function CartDrawer() {
               {coupons.length > 0 && (
                 <div style={{ marginTop: '1.25rem' }}>
                   <div className="field-label" style={{ marginBottom: '0.45rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Tag size={13} color="var(--gold-400)" /> Mã ưu đãi khả dụng
+                    <Tag size={13} color="var(--gold-300)" />{' '}
+                    {tr('Verfügbare Gutscheine', 'Available Vouchers', 'Mã giảm giá đang có')}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                     {coupons.map((c) => {
@@ -365,11 +452,11 @@ export function CartDrawer() {
                           onClick={() => setSelectedCouponCode(active ? '' : c.code)}
                           className="font-mono"
                           style={{
-                            padding: '0.38rem 0.7rem',
+                            padding: '0.4rem 0.75rem',
                             borderRadius: '99px',
-                            fontSize: '0.74rem',
+                            fontSize: '0.76rem',
                             border: active ? '1px solid var(--gold-300)' : '1px solid var(--border-strong)',
-                            background: active ? 'rgba(200, 164, 107, 0.2)' : 'rgba(255,255,255,0.03)',
+                            background: active ? 'rgba(227, 162, 74, 0.22)' : 'rgba(255, 255, 255, 0.03)',
                             color: active ? 'var(--gold-200)' : 'var(--text-secondary)',
                           }}
                         >
@@ -383,7 +470,7 @@ export function CartDrawer() {
                     })}
                   </div>
                   {reason && (
-                    <p style={{ fontSize: '0.75rem', color: '#f2b866', marginTop: '0.35rem' }}>{reason}</p>
+                    <p style={{ fontSize: '0.78rem', color: '#f5be6b', marginTop: '0.35rem' }}>{reason}</p>
                   )}
                 </div>
               )}
@@ -394,8 +481,8 @@ export function CartDrawer() {
                   style={{
                     marginTop: '1.25rem',
                     padding: '1rem',
-                    borderRadius: '12px',
-                    background: 'rgba(200, 164, 107, 0.05)',
+                    borderRadius: '14px',
+                    background: 'rgba(227, 162, 74, 0.07)',
                     border: '1px solid var(--gold-border)',
                     display: 'grid',
                     gap: '0.8rem',
@@ -403,19 +490,26 @@ export function CartDrawer() {
                 >
                   <div className="field-group">
                     <label className="field-label" htmlFor="dinein-table-select">
-                      Chọn bàn đang ngồi ({availableTables.length} bàn trống) *
+                      {tr(
+                        `Ihren Tisch wählen (${availableTables.length} frei) *`,
+                        `Select your table (${availableTables.length} available) *`,
+                        `Chọn bàn bạn đang ngồi (${availableTables.length} bàn sẵn sàng) *`
+                      )}
                     </label>
                     <select
                       id="dinein-table-select"
                       value={selectedTableId}
                       onChange={(e) => setSelectedTableId(Number(e.target.value))}
                       className="field-input"
-                      style={{ background: '#171311' }}
+                      style={{ background: '#211712' }}
                     >
-                      <option value={0}>-- Chạm chọn bàn của Quý khách --</option>
+                      <option value={0}>
+                        {tr('-- Bitte Tisch auswählen --', '-- Select your table --', '-- Chạm để chọn bàn của bạn --')}
+                      </option>
                       {availableTables.map((t) => (
                         <option key={t.table_id} value={t.table_id}>
-                          {t.table_name} • {t.area_name || 'Sảnh chính'} ({t.capacity} ghế)
+                          {td(t.table_name)} • {td(t.area_name) || tr('Hauptsaal', 'Main Hall', 'Sảnh chính')} (
+                          {t.capacity} {tr('Plätze', 'seats', 'ghế')})
                         </option>
                       ))}
                     </select>
@@ -425,71 +519,90 @@ export function CartDrawer() {
                       type="text"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      placeholder="Tên Quý khách (tùy chọn)"
+                      placeholder={tr('Ihr Name (optional)', 'Your name (optional)', 'Tên của bạn (không bắt buộc)')}
                       className="field-input"
-                      style={{ padding: '0.65rem 0.8rem', fontSize: '0.85rem' }}
+                      style={{ padding: '0.66rem 0.8rem', fontSize: '0.86rem' }}
                     />
                     <input
                       type="tel"
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="Số điện thoại (tùy chọn)"
+                      placeholder={tr('Telefon (optional)', 'Phone (optional)', 'Số điện thoại (không bắt buộc)')}
                       className="field-input"
-                      style={{ padding: '0.65rem 0.8rem', fontSize: '0.85rem' }}
+                      style={{ padding: '0.66rem 0.8rem', fontSize: '0.86rem' }}
                     />
                   </div>
                   <input
                     type="text"
                     value={orderNote}
                     onChange={(e) => setOrderNote(e.target.value)}
-                    placeholder="Ghi chú chung cho bàn / phục vụ..."
+                    placeholder={tr(
+                      'Hinweis für den Service...',
+                      'Note for your server...',
+                      'Lời nhắn thêm cho nhân viên phục vụ...'
+                    )}
                     className="field-input"
-                    style={{ padding: '0.65rem 0.8rem', fontSize: '0.85rem' }}
+                    style={{ padding: '0.66rem 0.8rem', fontSize: '0.86rem' }}
                   />
                 </div>
               )}
+
+              {/* Price Breakdown */}
+              <div
+                style={{
+                  marginTop: '1.2rem',
+                  padding: '0.92rem 1rem',
+                  borderRadius: '12px',
+                  background: 'rgba(255, 248, 238, 0.035)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'grid',
+                  gap: '0.38rem',
+                  fontSize: '0.86rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>{tr('Zwischensumme', 'Subtotal', 'Tạm tính tiền món')}</span>
+                  <span className="font-mono">{formatCurrency(subtotal)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>{tr('MwSt. (USt.)', 'VAT / Tax', 'Thuế GTGT (VAT)')}</span>
+                  <span className="font-mono">{formatCurrency(taxTotal)}</span>
+                </div>
+                {discountAmount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7bf1be' }}>
+                    <span>
+                      {tr('Gutscheinrabatt', 'Discount', 'Giảm giá')} ({appliedCoupon?.code})
+                    </span>
+                    <span className="font-mono">-{formatCurrency(discountAmount)}</span>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
 
-        {/* Summary & Primary CTA */}
+        {/* Pinned Total & Primary CTA */}
         {items.length > 0 && (
           <div
             style={{
-              padding: '1.15rem 1.5rem calc(1.2rem + env(safe-area-inset-bottom, 0px))',
+              padding: '0.98rem 1.5rem calc(1.08rem + env(safe-area-inset-bottom, 0px))',
               borderTop: '1px solid var(--gold-border)',
-              background: 'rgba(16, 13, 12, 0.98)',
+              background: 'rgba(26, 19, 15, 0.98)',
             }}
           >
-            <div style={{ display: 'grid', gap: '0.35rem', fontSize: '0.85rem', marginBottom: '0.95rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Tạm tính</span>
-                <span className="font-mono">{formatCurrency(subtotal)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Thuế VAT</span>
-                <span className="font-mono">{formatCurrency(taxTotal)}</span>
-              </div>
-              {discountAmount > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6ee7b7' }}>
-                  <span>Ưu đãi ({appliedCoupon?.code})</span>
-                  <span className="font-mono">-{formatCurrency(discountAmount)}</span>
-                </div>
-              )}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  paddingTop: '0.45rem',
-                  borderTop: '1px solid var(--border-subtle)',
-                  fontSize: '1.05rem',
-                  fontWeight: 600,
-                  color: 'var(--gold-200)',
-                }}
-              >
-                <span>Tổng tạm tính</span>
-                <span className="font-mono">{formatCurrency(finalPayable)}</span>
-              </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                marginBottom: '0.82rem',
+                fontSize: '1.06rem',
+                fontWeight: 700,
+                color: 'var(--gold-200)',
+              }}
+            >
+              <span>{tr('Voraussichtliche Summe', 'Estimated Total', 'Tổng cộng tạm tính')}</span>
+              <span className="font-mono">{formatCurrency(finalPayable)}</span>
             </div>
 
             {mode === 'PREORDER' ? (
@@ -500,7 +613,9 @@ export function CartDrawer() {
                 style={{ width: '100%' }}
               >
                 <CalendarClock size={16} />
-                <span>Tiếp Tục Đặt Bàn Kèm Thực Đơn Này</span>
+                <span>
+                  {tr('Tisch mit dieser Auswahl reservieren', 'Reserve Table with Pre-order', 'Đặt bàn kèm thực đơn này')}
+                </span>
               </button>
             ) : (
               <button
@@ -511,7 +626,9 @@ export function CartDrawer() {
                 style={{ width: '100%' }}
               >
                 {submitting && <span className="spinner" />}
-                <span>Gửi Yêu Cầu Gọi Món Xuống Bếp &amp; POS</span>
+                <span>
+                  {tr('Bestellung an die Küche senden', 'Send Order to Kitchen', 'Gửi yêu cầu gọi món xuống bếp')}
+                </span>
               </button>
             )}
           </div>

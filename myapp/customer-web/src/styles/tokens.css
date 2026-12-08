@@ -1,83 +1,83 @@
 :root {
-  /* === CHIAROSCURO LUXURY COLOR SYSTEM === */
-  --bg-obsidian: #0c0a09;
-  --bg-obsidian-soft: #13100e;
-  --bg-obsidian-card: #191513;
-  --bg-obsidian-elevated: #211c19;
-  --bg-obsidian-glass: rgba(14, 11, 10, 0.84);
+  /* === WARM HEARTH & INDOCHINE BISTRO COLOR SYSTEM === */
+  --bg-obsidian: #17110d;
+  --bg-obsidian-soft: #201712;
+  --bg-obsidian-card: #281d17;
+  --bg-obsidian-elevated: #32241c;
+  --bg-obsidian-glass: rgba(24, 17, 13, 0.86);
 
-  /* Editorial Light Chapter (Warm Parchment / Alabaster Cream) */
-  --bg-cream: #f4efe6;
-  --bg-cream-elevated: #fbf8f3;
-  --bg-cream-card: #efe7da;
-  --text-cream-primary: #181311;
-  --text-cream-secondary: #4a4039;
-  --text-cream-muted: #786b60;
-  --border-cream: rgba(24, 19, 17, 0.12);
-  --border-cream-strong: rgba(24, 19, 17, 0.24);
+  /* Sunlit Linen & Warm Ceramic Light Chapter */
+  --bg-cream: #faf4ea;
+  --bg-cream-elevated: #fffcf7;
+  --bg-cream-card: #f2e7d6;
+  --text-cream-primary: #221712;
+  --text-cream-secondary: #56453b;
+  --text-cream-muted: #846f61;
+  --border-cream: rgba(34, 23, 18, 0.11);
+  --border-cream-strong: rgba(34, 23, 18, 0.22);
 
-  /* Brand Accents: Champagne Antique Brass & Vintage Bordeaux Wine */
-  --gold-200: #efe0c1;
-  --gold-300: #dfc291;
-  --gold-400: #c8a46b;
-  --gold-500: #aa854b;
-  --gold-soft: rgba(200, 164, 107, 0.13);
-  --gold-border: rgba(200, 164, 107, 0.22);
-  --gold-border-strong: rgba(200, 164, 107, 0.52);
+  /* Brand Accents: Honey Amber, Roasted Copper & Flame Terracotta */
+  --gold-200: #fbe2b4;
+  --gold-300: #f2c478;
+  --gold-400: #e3a24a;
+  --gold-500: #c67d28;
+  --gold-soft: rgba(227, 162, 74, 0.15);
+  --gold-border: rgba(242, 196, 120, 0.24);
+  --gold-border-strong: rgba(242, 196, 120, 0.52);
 
-  --wine-400: #a1283a;
-  --wine-500: #7a1a28;
-  --wine-600: #59101b;
-  --wine-soft: rgba(122, 26, 40, 0.22);
+  --wine-400: #d4553b;
+  --wine-500: #b33c26;
+  --wine-600: #872716;
+  --wine-soft: rgba(212, 85, 59, 0.22);
 
-  /* Typography on Dark Canvas */
-  --text-primary: #f6f1e9;
-  --text-secondary: #c9beb0;
-  --text-muted: #8c8073;
-  --border-subtle: rgba(246, 241, 233, 0.09);
-  --border-strong: rgba(246, 241, 233, 0.2);
+  /* Typography on Warm Dark Canvas */
+  --text-primary: #fcf7f0;
+  --text-secondary: #dfd2c3;
+  --text-muted: #a69585;
+  --border-subtle: rgba(252, 247, 240, 0.1);
+  --border-strong: rgba(252, 247, 240, 0.22);
 
   /* Semantic Status */
-  --status-success: #38a179;
-  --status-success-bg: rgba(56, 161, 121, 0.16);
-  --status-warning: #d8963e;
-  --status-warning-bg: rgba(216, 150, 62, 0.16);
-  --status-danger: #d64556;
-  --status-danger-bg: rgba(214, 69, 86, 0.16);
+  --status-success: #3fa87c;
+  --status-success-bg: rgba(63, 168, 124, 0.18);
+  --status-warning: #e59a3c;
+  --status-warning-bg: rgba(229, 154, 60, 0.18);
+  --status-danger: #e25555;
+  --status-danger-bg: rgba(226, 85, 85, 0.18);
 
-  /* === TYPOGRAPHY FAMILIES === */
-  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* === VIETNAMESE-FIRST CULINARY TYPOGRAPHY === */
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  /* === FLUID EDITORIAL TYPE SCALE === */
-  --fs-hero: clamp(2.85rem, 6.2vw, 6.1rem);
-  --fs-h1: clamp(2.35rem, 4.6vw, 4.35rem);
-  --fs-h2: clamp(1.95rem, 3.4vw, 3.25rem);
-  --fs-h3: clamp(1.4rem, 2.1vw, 1.95rem);
-  --fs-lead: clamp(1.05rem, 1.35vw, 1.25rem);
-  --fs-body: 0.975rem;
-  --fs-small: 0.85rem;
-  --fs-micro: 0.74rem;
+  /* === HARMONIOUS TYPE SCALE === */
+  --fs-hero: clamp(2.05rem, 3.2vw, 3.3rem);
+  --fs-h1: clamp(1.92rem, 3.05vw, 2.95rem);
+  --fs-h2: clamp(1.68rem, 2.65vw, 2.48rem);
+  --fs-h3: clamp(1.3rem, 1.85vw, 1.72rem);
+  --fs-lead: clamp(1.02rem, 1.25vw, 1.18rem);
+  --fs-body: 0.965rem;
+  --fs-small: 0.86rem;
+  --fs-micro: 0.76rem;
 
   /* === LAYOUT & SPACING === */
-  --container-max: 1380px;
-  --container-narrow: 1060px;
-  --container-pad: clamp(1.25rem, 4vw, 3.75rem);
-  --section-py: clamp(4.5rem, 8.5vw, 8.25rem);
+  --container-max: 1360px;
+  --container-narrow: 1040px;
+  --container-pad: clamp(1.25rem, 4vw, 3.5rem);
+  --section-py: clamp(4.25rem, 7.5vw, 7.25rem);
   --header-h: 82px;
 
   /* === RADIUS & ELEVATION === */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
   --radius-pill: 999px;
 
-  --shadow-luxury: 0 24px 64px -16px rgba(0, 0, 0, 0.65);
-  --shadow-card: 0 14px 36px -12px rgba(0, 0, 0, 0.45);
-  --shadow-cream: 0 18px 44px -16px rgba(28, 20, 14, 0.14);
-  --shadow-gold: 0 10px 30px -8px rgba(200, 164, 107, 0.32);
+  --shadow-luxury: 0 26px 68px -16px rgba(9, 5, 3, 0.68);
+  --shadow-card: 0 16px 40px -12px rgba(10, 6, 4, 0.5);
+  --shadow-cream: 0 18px 46px -16px rgba(48, 30, 18, 0.14);
+  --shadow-gold: 0 12px 32px -8px rgba(227, 162, 74, 0.38);
 
   /* === MOTION CURVES === */
   --ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);

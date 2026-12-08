@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api.dart';
+import '../core/app_i18n.dart';
 import '../core/app_theme.dart';
 import '../core/auth_store.dart';
 import '../core/category_tree.dart';
@@ -35,6 +36,9 @@ class _CrudPageState extends State<CrudPage> {
   String? error;
   int _currentPage = 0;
   String _tableStatusFilter = 'ALL';
+  String _productStatusFilter = 'ALL';
+  String _contactStatusFilter = 'ALL';
+  final Set<String> _togglingCells = <String>{};
   late DateTimeRange _reportRange;
   int _reportYear = DateTime.now().year;
   final TextEditingController search = TextEditingController();
@@ -134,18 +138,6 @@ class _CrudPageState extends State<CrudPage> {
         MapEntry<String, String>('OTHER', 'Chỉ Món khác'),
       ];
 
-  static const List<MapEntry<String, String>> _activeStatusOptions =
-      <MapEntry<String, String>>[
-        MapEntry<String, String>('1', 'Đang sử dụng'),
-        MapEntry<String, String>('0', 'Tạm ẩn'),
-      ];
-
-  static const List<MapEntry<String, String>> _availableStatusOptions =
-      <MapEntry<String, String>>[
-        MapEntry<String, String>('1', 'Đang mở bán'),
-        MapEntry<String, String>('0', 'Tạm ngưng bán'),
-      ];
-
   static const List<({String text, String applyTo})> _itemNoteQuickPresets =
       <({String text, String applyTo})>[
         (text: 'Ít đá', applyTo: 'DRINK'),
@@ -160,10 +152,16 @@ class _CrudPageState extends State<CrudPage> {
         (text: 'Đóng gói mang về', applyTo: 'ALL'),
       ];
 
-  static const List<MapEntry<String, String>> _discountTypeOptions =
+  static List<MapEntry<String, String>> get _discountTypeOptions =>
       <MapEntry<String, String>>[
-        MapEntry<String, String>('PERCENT', 'Giảm theo phần trăm (%)'),
-        MapEntry<String, String>('AMOUNT', 'Giảm số tiền cố định (đ)'),
+        MapEntry<String, String>(
+          'PERCENT',
+          tr('Prozentualer Rabatt (%)', 'Percentage (%)', 'Giảm theo phần trăm (%)'),
+        ),
+        MapEntry<String, String>(
+          'AMOUNT',
+          tr('Fester Betrag (€)', 'Fixed Amount (€)', 'Giảm số tiền cố định (€)'),
+        ),
       ];
 
   static const List<MapEntry<String, String>> _tableStatusOptions =
@@ -225,7 +223,608 @@ class _CrudPageState extends State<CrudPage> {
   void dispose() {
     _syncSub?.cancel();
     search.dispose();
+    _hTableScrollCtrl.dispose();
+    _vTableScrollCtrl.dispose();
     super.dispose();
+  }
+
+  final ScrollController _hTableScrollCtrl = ScrollController();
+  final ScrollController _vTableScrollCtrl = ScrollController();
+
+  bool _isWideTextColumn(String key) {
+    final k = key.toLowerCase();
+    return k.contains('description') ||
+        k.contains('content') ||
+        k.contains('message') ||
+        k.contains('note') ||
+        k.contains('address') ||
+        k.contains('reason') ||
+        k.contains('summary') ||
+        k.contains('title') ||
+        k.contains('name');
+  }
+
+  static const List<String> _contactStatusCodes = <String>[
+    'NEW',
+    'READ',
+    'REPLIED',
+    'ARCHIVED',
+  ];
+
+  String _contactStatusLabel(String rawCode) {
+    switch (rawCode.trim().toUpperCase()) {
+      case 'NEW':
+        return tr('Neu', 'New', 'Mới nhận');
+      case 'READ':
+        return tr('Gelesen', 'Read', 'Đã xem');
+      case 'REPLIED':
+        return tr('Beantwortet', 'Replied', 'Đã phản hồi');
+      case 'ARCHIVED':
+        return tr('Archiviert', 'Archived', 'Đã lưu trữ');
+      default:
+        return rawCode;
+    }
+  }
+
+  IconData _contactStatusIcon(String rawCode) {
+    switch (rawCode.trim().toUpperCase()) {
+      case 'NEW':
+        return Icons.mark_email_unread_rounded;
+      case 'READ':
+        return Icons.drafts_outlined;
+      case 'REPLIED':
+        return Icons.check_circle_rounded;
+      case 'ARCHIVED':
+      default:
+        return Icons.inventory_2_outlined;
+    }
+  }
+
+  ({Color fg, Color bg}) _contactStatusColors(String rawCode) {
+    switch (rawCode.trim().toUpperCase()) {
+      case 'NEW':
+        return (fg: AppColors.warning, bg: AppColors.warningBg);
+      case 'READ':
+        return (fg: AppColors.tableReserved, bg: AppColors.tableReservedBg);
+      case 'REPLIED':
+        return (fg: AppColors.success, bg: AppColors.successBg);
+      case 'ARCHIVED':
+      default:
+        return (fg: AppColors.textSecondary, bg: AppColors.surfaceAlt);
+    }
+  }
+
+  Future<bool> _quickUpdateContactStatus(
+    Map<String, dynamic> row,
+    String nextCodeRaw,
+  ) async {
+    final Object? id = row['id'];
+    final String nextCode = nextCodeRaw.trim().toUpperCase();
+    if (readOnly || id == null || !_contactStatusCodes.contains(nextCode)) {
+      return false;
+    }
+    final String lockKey = '$id:contact_status';
+    if (_togglingCells.contains(lockKey)) return false;
+
+    final String prevCode = '${row['status'] ?? 'NEW'}'.trim().toUpperCase();
+    if (prevCode == nextCode) return true;
+
+    setState(() {
+      _togglingCells.add(lockKey);
+      row['status'] = nextCode;
+      for (final Map<String, dynamic> r in rows) {
+        if ('${r['id']}' == '$id') {
+          r['status'] = nextCode;
+        }
+      }
+    });
+
+    try {
+      await Api.put('${_m.api}/$id', <String, Object?>{'status': nextCode});
+      if (mounted) {
+        final String label = _cleanLabel('status');
+        final String stateText = _contactStatusLabel(nextCode);
+        _notify(
+          tr(
+            '$label: $stateText',
+            '$label: $stateText',
+            'Đã cập nhật $label: $stateText',
+          ),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          row['status'] = prevCode;
+          for (final Map<String, dynamic> r in rows) {
+            if ('${r['id']}' == '$id') {
+              r['status'] = prevCode;
+            }
+          }
+        });
+        _notify('$e', isError: true);
+      }
+      return false;
+    } finally {
+      if (mounted) {
+        setState(() => _togglingCells.remove(lockKey));
+      } else {
+        _togglingCells.remove(lockKey);
+      }
+    }
+  }
+
+  Widget _buildContactStatusSelector({
+    required String currentCodeRaw,
+    required ValueChanged<String>? onSelect,
+    bool busy = false,
+  }) {
+    final String normalized = currentCodeRaw.trim().toUpperCase();
+    final String activeCode = _contactStatusCodes.contains(normalized)
+        ? normalized
+        : 'NEW';
+
+    Widget buildTile(String code) {
+      final bool selected = activeCode == code;
+      final ({Color fg, Color bg}) colors = _contactStatusColors(code);
+      return Expanded(
+        child: Material(
+          color: selected ? colors.bg : AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: (onSelect == null || busy) ? null : () => onSelect(code),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected ? colors.fg : AppColors.border,
+                  width: selected ? 1.5 : 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    _contactStatusIcon(code),
+                    size: 16.5,
+                    color: selected ? colors.fg : AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _contactStatusLabel(code),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: selected ? colors.fg : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            buildTile('NEW'),
+            const SizedBox(width: 8),
+            buildTile('READ'),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            buildTile('REPLIED'),
+            const SizedBox(width: 8),
+            buildTile('ARCHIVED'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static const Set<String> _boolToggleKeys = <String>{
+    'is_available',
+    'is_featured',
+    'is_active',
+    'is_approved',
+  };
+
+  bool _isTruthyValue(Object? raw) {
+    if (raw == null) return false;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final String s = '$raw'.trim().toLowerCase();
+    return s == '1' || s == 'true' || s == 'yes';
+  }
+
+  String _boolOptionLabel(String key, bool value, {bool compact = false}) {
+    switch (key) {
+      case 'is_available':
+        return value
+            ? (compact
+                  ? tr('Im Verkauf', 'On Sale', 'Đang bán')
+                  : tr('Im Verkauf', 'On Sale', 'Đang mở bán'))
+            : (compact
+                  ? tr('Pausiert', 'Paused', 'Tạm ngưng')
+                  : tr('Pausiert', 'Paused', 'Tạm ngưng bán'));
+      case 'is_featured':
+        return value
+            ? (compact
+                  ? td('Nổi bật')
+                  : tr('Empfehlung', 'Featured Dish', 'Món nổi bật'))
+            : (compact
+                  ? tr('Standard', 'Regular', 'Thường')
+                  : tr('Standardgericht', 'Regular Dish', 'Món thường'));
+      case 'is_approved':
+        return value
+            ? tr('Freigegeben', 'Approved', 'Đã duyệt')
+            : tr('Ausstehend', 'Pending', 'Chờ duyệt');
+      case 'is_active':
+      default:
+        return value
+            ? (compact
+                  ? tr('Aktiv', 'Active', 'Đang dùng')
+                  : tr('Aktiv', 'Active', 'Đang sử dụng'))
+            : tr('Inaktiv', 'Hidden', 'Tạm ẩn');
+    }
+  }
+
+  IconData _boolOptionIcon(String key, bool value) {
+    if (key == 'is_featured') {
+      return value ? Icons.star_rounded : Icons.star_outline_rounded;
+    }
+    if (key == 'is_approved') {
+      return value ? Icons.verified_rounded : Icons.schedule_rounded;
+    }
+    if (key == 'is_available') {
+      return value
+          ? Icons.check_circle_rounded
+          : Icons.pause_circle_outline_rounded;
+    }
+    return value ? Icons.check_circle_rounded : Icons.visibility_off_outlined;
+  }
+
+  Color _boolActiveFg(String key) =>
+      key == 'is_featured' ? AppColors.accentGold : AppColors.success;
+
+  Color _boolActiveBg(String key) =>
+      key == 'is_featured' ? AppColors.accentGoldSoft : AppColors.successBg;
+
+  Future<bool> _quickUpdateBoolField(
+    Map<String, dynamic> row,
+    String key,
+    bool nextBool,
+  ) async {
+    final Object? id = row['id'];
+    if (readOnly || id == null) return false;
+    final String lockKey = '$id:$key';
+    if (_togglingCells.contains(lockKey)) return false;
+
+    final bool currentBool = _isTruthyValue(row[key]);
+    if (currentBool == nextBool) return true;
+
+    final int nextVal = nextBool ? 1 : 0;
+    final Object? prevVal = row[key];
+
+    setState(() {
+      _togglingCells.add(lockKey);
+      row[key] = nextVal;
+      for (final Map<String, dynamic> r in rows) {
+        if ('${r['id']}' == '$id') {
+          r[key] = nextVal;
+        }
+      }
+    });
+
+    try {
+      await Api.put('${_m.api}/$id', <String, Object?>{key: nextVal});
+      if (mounted) {
+        final String label = _cleanLabel(key);
+        final String stateText = _boolOptionLabel(key, nextBool);
+        _notify(
+          tr(
+            '$label: $stateText',
+            '$label: $stateText',
+            'Đã cập nhật $label: $stateText',
+          ),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          row[key] = prevVal;
+          for (final Map<String, dynamic> r in rows) {
+            if ('${r['id']}' == '$id') {
+              r[key] = prevVal;
+            }
+          }
+        });
+        _notify('$e', isError: true);
+      }
+      return false;
+    } finally {
+      if (mounted) {
+        setState(() => _togglingCells.remove(lockKey));
+      } else {
+        _togglingCells.remove(lockKey);
+      }
+    }
+  }
+
+  Widget _buildBoolChoiceSegment({
+    required String key,
+    required bool currentValue,
+    required ValueChanged<bool>? onSelect,
+    bool busy = false,
+  }) {
+    Widget buildOption(bool optionVal) {
+      final bool selected = currentValue == optionVal;
+      final Color activeFg = optionVal
+          ? _boolActiveFg(key)
+          : (key == 'is_approved' ? AppColors.warning : AppColors.textPrimary);
+      final Color activeBg = optionVal
+          ? _boolActiveBg(key)
+          : (key == 'is_approved' ? AppColors.warningBg : AppColors.surfaceAlt);
+      final Color borderCol = selected
+          ? (optionVal
+                ? _boolActiveFg(key)
+                : (key == 'is_approved'
+                      ? AppColors.warning
+                      : AppColors.textSecondary))
+          : AppColors.border;
+
+      return Expanded(
+        child: Material(
+          color: selected ? activeBg : AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: (onSelect == null || busy)
+                ? null
+                : () => onSelect(optionVal),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: borderCol,
+                  width: selected ? 1.5 : 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    _boolOptionIcon(key, optionVal),
+                    size: 16.5,
+                    color: selected ? activeFg : AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _boolOptionLabel(key, optionVal),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: selected ? activeFg : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: <Widget>[
+        buildOption(true),
+        const SizedBox(width: 8),
+        buildOption(false),
+      ],
+    );
+  }
+
+  String _displayValueForDialog(Col column, Map<String, dynamic> row) {
+    final raw = row[column.key];
+    if (_boolToggleKeys.contains(column.key)) {
+      return _boolOptionLabel(column.key, _isTruthyValue(raw));
+    }
+    if (_m.path == '/contacts' && column.key == 'status') {
+      return _contactStatusLabel('${raw ?? 'NEW'}');
+    }
+    if (raw == null || '$raw'.trim().isEmpty) return '—';
+    final text = '$raw';
+    if (_moneyKeys.contains(column.key)) return formatMoney(raw);
+    if (column.key == 'stock_quantity' ||
+        column.key == 'low_stock_threshold') {
+      final num? n = num.tryParse(text);
+      if (n != null) {
+        return n == n.roundToDouble() ? '${n.toInt()}' : '$n';
+      }
+    }
+    if (column.key == 'created_at' || column.key == 'paid_at') {
+      final parsed = DateTime.tryParse(text);
+      if (parsed != null) return formatDateTime(parsed.toLocal());
+    }
+    final int? lookupId = int.tryParse(text);
+    final Map<int, String>? refMap = _lookupLabels[column.key];
+    final String? lookupName =
+        (lookupId != null && refMap != null) ? refMap[lookupId] : null;
+    if (lookupName != null && lookupName.isNotEmpty) return td(lookupName);
+    return td(text);
+  }
+
+  Future<void> _showRecordFullDetailDialog(Map<String, dynamic> row) async {
+    final Map<String, dynamic> dialogRow = Map<String, dynamic>.from(row);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setDialogState) => AlertDialog(
+          title: Row(
+            children: <Widget>[
+              Icon(_m.icon, color: AppColors.primary, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr(
+                    'Details ${td(_m.title)}',
+                    '${td(_m.title)} Details',
+                    'Chi tiết ${_m.title}',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 540),
+            child: Scrollbar(
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(right: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final Col col in _m.cols)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              _cleanLabel(col.key),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            if (col.key == 'image_url')
+                              _buildProductThumb(dialogRow['image_url'], size: 88)
+                            else if (_m.path == '/contacts' &&
+                                col.key == 'status' &&
+                                col.editable &&
+                                !readOnly &&
+                                dialogRow['id'] != null)
+                              _buildContactStatusSelector(
+                                currentCodeRaw: '${dialogRow['status'] ?? 'NEW'}',
+                                busy: _togglingCells.contains(
+                                  '${dialogRow['id']}:contact_status',
+                                ),
+                                onSelect: (String nextCode) async {
+                                  setDialogState(() {
+                                    dialogRow['status'] = nextCode;
+                                  });
+                                  await _quickUpdateContactStatus(
+                                    row,
+                                    nextCode,
+                                  );
+                                  if (ctx.mounted) {
+                                    setDialogState(() {
+                                      dialogRow['status'] = row['status'];
+                                    });
+                                  }
+                                },
+                              )
+                            else if (_m.path == '/contacts' &&
+                                col.key == 'status')
+                              _renderCell(col, dialogRow)
+                            else if (_boolToggleKeys.contains(col.key) &&
+                                col.editable &&
+                                !readOnly &&
+                                dialogRow['id'] != null)
+                              _buildBoolChoiceSegment(
+                                key: col.key,
+                                currentValue: _isTruthyValue(dialogRow[col.key]),
+                                busy: _togglingCells.contains(
+                                  '${dialogRow['id']}:${col.key}',
+                                ),
+                                onSelect: (bool nextVal) async {
+                                  setDialogState(() {
+                                    dialogRow[col.key] = nextVal ? 1 : 0;
+                                  });
+                                  await _quickUpdateBoolField(
+                                    row,
+                                    col.key,
+                                    nextVal,
+                                  );
+                                  if (ctx.mounted) {
+                                    setDialogState(() {
+                                      dialogRow[col.key] = row[col.key];
+                                    });
+                                  }
+                                },
+                              )
+                            else if (_boolToggleKeys.contains(col.key))
+                              _renderCell(col, dialogRow)
+                            else
+                              SelectableText(
+                                _displayValueForDialog(col, dialogRow),
+                                style: const TextStyle(
+                                  fontSize: 13.8,
+                                  height: 1.45,
+                                  color: AppColors.textPrimary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            const SizedBox(height: 6),
+                            const Divider(height: 1),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            if (!readOnly)
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  edit(dialogRow);
+                },
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: Text(tr('Bearbeiten', 'Edit', 'Chỉnh sửa')),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(td('Đóng')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> load({bool silent = false}) async {
@@ -338,6 +937,17 @@ class _CrudPageState extends State<CrudPage> {
       if (_m.path == '/tables' && _tableStatusFilter != 'ALL') {
         final String st = '${row['status'] ?? ''}'.trim().toUpperCase();
         if (st != _tableStatusFilter) return false;
+      }
+      if (_m.path == '/products' && _productStatusFilter != 'ALL') {
+        final bool avail = _isTruthyValue(row['is_available']);
+        final bool feat = _isTruthyValue(row['is_featured']);
+        if (_productStatusFilter == 'AVAILABLE' && !avail) return false;
+        if (_productStatusFilter == 'PAUSED' && avail) return false;
+        if (_productStatusFilter == 'FEATURED' && !feat) return false;
+      }
+      if (_m.path == '/contacts' && _contactStatusFilter != 'ALL') {
+        final String st = '${row['status'] ?? 'NEW'}'.trim().toUpperCase();
+        if (st != _contactStatusFilter) return false;
       }
       if (q.isEmpty) return true;
       for (final Col col in _m.cols) {
@@ -496,9 +1106,9 @@ class _CrudPageState extends State<CrudPage> {
         }
       }
     }
-    if (key == 'is_active' || key == 'is_available') {
+    if (_boolToggleKeys.contains(key)) {
       final lower = value.toLowerCase();
-      return (lower == '0' || lower == 'false') ? 0 : 1;
+      return (lower == '1' || lower == 'true' || lower == 'yes') ? 1 : 0;
     }
     if (_enumValues.containsKey(key) ||
         key == 'food_type' ||
@@ -618,6 +1228,12 @@ class _CrudPageState extends State<CrudPage> {
       }
       return null;
     }
+    if (key == 'status' && _m.path == '/contacts') {
+      final Set<String> valid = _contactStatusCodes.toSet();
+      return valid.contains(value.toUpperCase())
+          ? null
+          : 'Giá trị hợp lệ: ${valid.join(', ')}';
+    }
     if (_enumValues.containsKey(key)) {
       return _enumValues[key]!.contains(value.toUpperCase())
           ? null
@@ -650,11 +1266,27 @@ class _CrudPageState extends State<CrudPage> {
     return null;
   }
 
+  String _tableHeaderLabel(Col column, {required bool denseTable}) {
+    final full = _cleanLabel(column.key);
+    if (!denseTable) return full;
+    if (column.key == 'low_stock_threshold') {
+      return tr('Min.', 'Min.', 'Báo hết');
+    }
+    if (column.key == 'is_featured') {
+      return td('Nổi bật');
+    }
+    return full;
+  }
+
   String _cleanLabel(String key) {
-    if (key == 'food_type') return 'Loại nhóm hàng';
-    if (key == 'discount_type') return 'Loại giảm giá';
+    if (key == 'food_type') {
+      return tr('Kategorieart', 'Category Type', 'Loại nhóm hàng');
+    }
+    if (key == 'discount_type') {
+      return tr('Rabattart', 'Discount Type', 'Loại giảm giá');
+    }
     for (final Col column in _m.cols) {
-      if (column.key == key) return column.label;
+      if (column.key == key) return td(column.label);
     }
     return key;
   }
@@ -662,8 +1294,6 @@ class _CrudPageState extends State<CrudPage> {
   List<MapEntry<String, String>>? _choiceOptionsFor(String key) {
     if (key == 'food_type') return _foodTypeOptions;
     if (key == 'apply_to') return _applyToOptions;
-    if (key == 'is_active') return _activeStatusOptions;
-    if (key == 'is_available') return _availableStatusOptions;
     if (key == 'discount_type') return _discountTypeOptions;
     if (key == 'status' && _m.path == '/tables') {
       return _tableStatusOptions;
@@ -797,6 +1427,58 @@ class _CrudPageState extends State<CrudPage> {
           fieldControllers[column.key]!.text = value?.toString() ?? '';
           onRefreshDialog();
         },
+      );
+    }
+
+    if (_m.path == '/contacts' && column.key == 'status') {
+      final TextEditingController ctrl = fieldControllers[column.key]!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            _cleanLabel(column.key),
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.2,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _buildContactStatusSelector(
+            currentCodeRaw: ctrl.text,
+            onSelect: (String nextCode) {
+              ctrl.text = nextCode;
+              onRefreshDialog();
+            },
+          ),
+        ],
+      );
+    }
+
+    if (_boolToggleKeys.contains(column.key)) {
+      final TextEditingController ctrl = fieldControllers[column.key]!;
+      final bool isTrue = _isTruthyValue(ctrl.text);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            _cleanLabel(column.key),
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.2,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _buildBoolChoiceSegment(
+            key: column.key,
+            currentValue: isTrue,
+            onSelect: (bool next) {
+              ctrl.text = next ? '1' : '0';
+              onRefreshDialog();
+            },
+          ),
+        ],
       );
     }
 
@@ -937,7 +1619,8 @@ class _CrudPageState extends State<CrudPage> {
         column.key == 'start_date' || column.key == 'end_date';
     final bool isTimeField =
         column.key == 'start_time' || column.key == 'end_time';
-    final bool isMultiline = column.key == 'description';
+    final bool isMultiline =
+        column.key == 'description' || column.key == 'admin_reply_note';
     final String? discountType = fieldControllers['discount_type']?.text
         .toUpperCase();
     String? suffixText;
@@ -946,9 +1629,9 @@ class _CrudPageState extends State<CrudPage> {
     } else if (column.key == 'discount_value') {
       suffixText = discountType == 'PERCENT'
           ? '%'
-          : (discountType == 'AMOUNT' ? 'đ' : null);
+          : (discountType == 'AMOUNT' ? '€' : null);
     } else if (_moneyKeys.contains(column.key)) {
-      suffixText = 'đ';
+      suffixText = '€';
     }
 
     final String helper = _hint(column.key, fieldControllers);
@@ -1161,6 +1844,7 @@ class _CrudPageState extends State<CrudPage> {
                 entry.key == 'tax_rate_id' ||
                 entry.key == 'image_url' ||
                 entry.key == 'description' ||
+                entry.key == 'admin_reply_note' ||
                 (_m.path == '/item-notes' && entry.key == 'category_id')) {
               body[entry.key] = null;
             }
@@ -1253,6 +1937,69 @@ class _CrudPageState extends State<CrudPage> {
       return _buildProductThumb(row['image_url'], size: 40);
     }
     final dynamic raw = row[column.key];
+    if (_boolToggleKeys.contains(column.key)) {
+      final bool active = _isTruthyValue(raw);
+      final bool canQuickToggle =
+          column.editable && !readOnly && row['id'] != null;
+      final bool isFeaturedCol = column.key == 'is_featured';
+      final bool isApprovedCol = column.key == 'is_approved';
+
+      Widget chip;
+      if (isFeaturedCol) {
+        if (active) {
+          chip = AppStatusChip(
+            label: _boolOptionLabel(column.key, true, compact: true),
+            icon: Icons.star_rounded,
+            color: AppColors.accentGold,
+            backgroundColor: AppColors.accentGoldSoft,
+          );
+        } else if (canQuickToggle) {
+          chip = AppStatusChip(
+            label: _boolOptionLabel(column.key, false, compact: true),
+            icon: Icons.star_outline_rounded,
+            color: AppColors.textMuted,
+            backgroundColor: AppColors.surfaceAlt,
+          );
+        } else {
+          return const Text(
+            '—',
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          );
+        }
+      } else {
+        final Color fg = active
+            ? AppColors.success
+            : (isApprovedCol ? AppColors.warning : AppColors.textMuted);
+        final Color bg = active
+            ? AppColors.successBg
+            : (isApprovedCol ? AppColors.warningBg : AppColors.surfaceAlt);
+        chip = _badge(
+          _boolOptionLabel(column.key, active, compact: true),
+          fg,
+          bg,
+          showDot: true,
+        );
+      }
+
+      if (!canQuickToggle) return chip;
+
+      return Tooltip(
+        message: tr(
+          'Klicken zum Umschalten (${_cleanLabel(column.key)})',
+          'Click to toggle ${_cleanLabel(column.key)}',
+          'Chạm để đổi ${_cleanLabel(column.key).toLowerCase()}',
+        ),
+        waitDuration: const Duration(milliseconds: 300),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => _quickUpdateBoolField(row, column.key, !active),
+          child: chip,
+        ),
+      );
+    }
     if (raw == null || '$raw'.trim().isEmpty) {
       return const Text('—', style: TextStyle(color: AppTheme.textMuted));
     }
@@ -1388,44 +2135,58 @@ class _CrudPageState extends State<CrudPage> {
       }
     }
 
-    if (column.key == 'is_active' || column.key == 'is_available') {
-      final bool active =
-          raw == true || raw == 1 || text.toLowerCase() == 'true' || text == '1';
-      final bool isAvailCol = column.key == 'is_available';
-      return _badge(
-        active
-            ? (isAvailCol ? 'Đang bán' : 'Đang dùng')
-            : (isAvailCol ? 'Tạm ngưng' : 'Tạm ẩn'),
-        active ? AppColors.success : AppColors.textMuted,
-        active ? AppColors.successBg : AppColors.surfaceAlt,
-        showDot: true,
+    if (column.key == 'low_stock_threshold') {
+      final num? threshold = num.tryParse(text);
+      final String cleanVal = threshold == null
+          ? text
+          : (threshold == threshold.roundToDouble()
+              ? '${threshold.toInt()}'
+              : '$threshold');
+      return Text(
+        '≤ $cleanVal',
+        style: const TextStyle(
+          fontWeight: FontWeight.w700,
+          color: AppColors.textSecondary,
+        ),
       );
     }
 
     if (column.key == 'food_type') {
       switch (text.toUpperCase()) {
         case 'FOOD':
-          return _badge('Đồ ăn', AppTheme.primaryDark, AppTheme.primarySoft);
+          return _badge(
+            tr('Speisen', 'Food', 'Đồ ăn'),
+            AppTheme.primaryDark,
+            AppTheme.primarySoft,
+          );
         case 'DRINK':
           return _badge(
-            'Đồ uống',
+            tr('Getränke', 'Drink', 'Đồ uống'),
             AppTheme.tableReserved,
             AppTheme.tableReservedBg,
           );
         default:
-          return _badge('Khác', AppTheme.textSecondary, AppTheme.surfaceAlt);
+          return _badge(
+            tr('Sonstiges', 'Other', 'Khác'),
+            AppTheme.textSecondary,
+            AppTheme.surfaceAlt,
+          );
       }
     }
 
     if (column.key == 'discount_type') {
       if (text.toUpperCase() == 'PERCENT') {
         return _badge(
-          'Theo %',
+          '%',
           AppTheme.tableReserved,
           AppTheme.tableReservedBg,
         );
       }
-      return _badge('Tiền mặt (đ)', AppTheme.success, AppTheme.successBg);
+      return _badge(
+        tr('Betrag (€)', 'Fixed (€)', 'Tiền mặt (€)'),
+        AppTheme.success,
+        AppTheme.successBg,
+      );
     }
 
     if (column.key == 'discount_value') {
@@ -1464,7 +2225,7 @@ class _CrudPageState extends State<CrudPage> {
             qty == qty.roundToDouble() ? qty.toInt().toString() : '$qty';
         if (qty <= 0) {
           return _badge(
-            'Hết hàng ($formatted)',
+            tr('Ausverkauft ($formatted)', 'Out of stock ($formatted)', 'Hết hàng ($formatted)'),
             AppColors.danger,
             AppColors.dangerBg,
             showDot: true,
@@ -1472,14 +2233,14 @@ class _CrudPageState extends State<CrudPage> {
         }
         if (qty <= 5) {
           return _badge(
-            'Sắp hết ($formatted)',
+            tr('Knapp ($formatted)', 'Low ($formatted)', 'Sắp hết ($formatted)'),
             AppColors.warning,
             AppColors.warningBg,
             showDot: true,
           );
         }
         return _badge(
-          'Còn $formatted',
+          tr('Lager: $formatted', 'In stock: $formatted', 'Còn $formatted'),
           AppColors.success,
           AppColors.successBg,
         );
@@ -1487,6 +2248,67 @@ class _CrudPageState extends State<CrudPage> {
     }
 
     if (column.key == 'status') {
+      if (_m.path == '/contacts') {
+        final String code = _contactStatusCodes.contains(text.toUpperCase())
+            ? text.toUpperCase()
+            : 'NEW';
+        final ({Color fg, Color bg}) colors = _contactStatusColors(code);
+        final Widget chip = AppStatusChip(
+          label: _contactStatusLabel(code),
+          icon: _contactStatusIcon(code),
+          color: colors.fg,
+          backgroundColor: colors.bg,
+        );
+        if (readOnly || !column.editable || row['id'] == null) {
+          return chip;
+        }
+        return PopupMenuButton<String>(
+          tooltip: tr(
+            'Status ändern',
+            'Change status',
+            'Chọn trạng thái xử lý',
+          ),
+          initialValue: code,
+          onSelected: (String nextCode) =>
+              _quickUpdateContactStatus(row, nextCode),
+          itemBuilder: (_) => <PopupMenuEntry<String>>[
+            for (final String stCode in _contactStatusCodes)
+              PopupMenuItem<String>(
+                value: stCode,
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      _contactStatusIcon(stCode),
+                      size: 17,
+                      color: _contactStatusColors(stCode).fg,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _contactStatusLabel(stCode),
+                        style: TextStyle(
+                          fontWeight: stCode == code
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: stCode == code
+                              ? _contactStatusColors(stCode).fg
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (stCode == code)
+                      Icon(
+                        Icons.check_rounded,
+                        size: 17,
+                        color: _contactStatusColors(stCode).fg,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+          child: chip,
+        );
+      }
       if (_m.path == '/tables') {
         final StatusStyle st = AppColors.tableStatusStyle(text);
         return AppStatusChip.fromStatus(st, showDot: true);
@@ -1544,19 +2366,95 @@ class _CrudPageState extends State<CrudPage> {
       );
     }
 
+    final bool denseTable = _m.cols.length >= 10;
     final int? lookupId = int.tryParse(text);
     final Map<int, String>? refMap = _lookupLabels[column.key];
     final String? lookupName = (lookupId != null && refMap != null)
         ? refMap[lookupId]
         : null;
     if (lookupName != null && lookupName.isNotEmpty) {
-      return Text(
-        lookupName,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+      final String displayLookup = td(lookupName);
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: denseTable ? 128 : 195),
+        child: Tooltip(
+          message: displayLookup,
+          waitDuration: const Duration(milliseconds: 350),
+          child: Text(
+            displayLookup,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, height: 1.28),
+          ),
+        ),
       );
     }
 
-    return Text(text);
+    final String displayText = td(text);
+    final int colCount = _m.cols.length;
+    final bool isDescCol = column.key == 'description' ||
+        column.key == 'content' ||
+        column.key == 'message';
+    final int longThreshold = denseTable
+        ? 58
+        : (colCount <= 3 && isDescCol ? 150 : (colCount <= 6 ? 96 : 72));
+    final bool isLong = displayText.length > longThreshold;
+    final double cellMaxW = denseTable
+        ? (isDescCol ? 185 : (_isWideTextColumn(column.key) ? 164 : 114))
+        : (colCount <= 3
+            ? (isDescCol || _isWideTextColumn(column.key) ? 560 : 260)
+            : (colCount <= 6
+                ? (isDescCol || _isWideTextColumn(column.key) ? 400 : 230)
+                : (_isWideTextColumn(column.key) ? 270 : 190)));
+    final Widget textWidget = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: cellMaxW),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            displayText,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(height: 1.32),
+          ),
+          if (isLong)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                tr('Vollständig ↗', 'View full ↗', 'Xem đầy đủ ↗'),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (!isLong) {
+      return displayText.length > 28
+          ? Tooltip(
+              message: displayText,
+              waitDuration: const Duration(milliseconds: 350),
+              child: textWidget,
+            )
+          : textWidget;
+    }
+
+    return Tooltip(
+      message: text,
+      waitDuration: const Duration(milliseconds: 350),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => _showRecordFullDetailDialog(row),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: textWidget,
+        ),
+      ),
+    );
   }
 
   static const Set<String> _badgeKeys = <String>{
@@ -1565,6 +2463,8 @@ class _CrudPageState extends State<CrudPage> {
     'apply_to',
     'is_active',
     'is_available',
+    'is_featured',
+    'is_approved',
     'discount_type',
   };
 
@@ -1616,7 +2516,9 @@ class _CrudPageState extends State<CrudPage> {
         ],
         onEdit: readOnly ? null : () => edit(row),
         onDelete: readOnly ? null : () => remove(row),
-        onTap: _m.path == '/orders' ? () => _showOrderDetailsDialog(row) : null,
+        onTap: _m.path == '/orders'
+            ? () => _showOrderDetailsDialog(row)
+            : () => _showRecordFullDetailDialog(row),
       ),
     );
   }
@@ -1628,19 +2530,39 @@ class _CrudPageState extends State<CrudPage> {
       final detail = await Api.getOrderDetail(codeOrId);
       if (!mounted) return;
       final items = (detail['items'] as List?) ?? const <dynamic>[];
+      final double sub =
+          double.tryParse('${detail['subtotal'] ?? 0}') ?? 0.0;
+      final double tax =
+          double.tryParse('${detail['tax_amount'] ?? 0}') ?? 0.0;
+      final double disc =
+          double.tryParse('${detail['discount_amount'] ?? 0}') ?? 0.0;
+      final double total =
+          double.tryParse('${detail['total_amount'] ?? row['total'] ?? 0}') ??
+              0.0;
+      final String statusLabel =
+          AppColors.orderStatusStyle('${detail['status'] ?? ''}').label;
+      final String rawTable =
+          '${detail['table_name'] ?? detail['table_id'] ?? '—'}';
+
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('Chi tiết đơn ${detail['order_code'] ?? '#$codeOrId'}'),
+          title: Text(
+            tr(
+              'Bestelldetails ${detail['order_code'] ?? '#$codeOrId'}',
+              'Order Details ${detail['order_code'] ?? '#$codeOrId'}',
+              'Chi tiết đơn ${detail['order_code'] ?? '#$codeOrId'}',
+            ),
+          ),
           content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 460),
+            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    'Bàn: ${detail['table_name'] ?? detail['table_id'] ?? '—'}  •  Trạng thái: ${detail['status'] ?? ''}',
+                    '${tr('Tisch', 'Table', 'Bàn')}: ${td(rawTable)}  •  ${tr('Status', 'Status', 'Trạng thái')}: $statusLabel',
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,
@@ -1650,7 +2572,7 @@ class _CrudPageState extends State<CrudPage> {
                   if ('${detail['note'] ?? ''}'.trim().isNotEmpty) ...<Widget>[
                     const SizedBox(height: 4),
                     Text(
-                      'Ghi chú: ${detail['note']}',
+                      '${tr('Notiz', 'Note', 'Ghi chú')}: ${detail['note']}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textMuted,
@@ -1662,59 +2584,161 @@ class _CrudPageState extends State<CrudPage> {
                     child: Divider(height: 1),
                   ),
                   if (items.isEmpty)
-                    const Text('Không có chi tiết món ăn.')
+                    Text(
+                      tr(
+                        'Keine Bestellpositionen vorhanden.',
+                        'No item details found.',
+                        'Không có chi tiết món ăn.',
+                      ),
+                    )
                   else
                     for (final dynamic it in items)
                       if (it is Map)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      '${it['product_name'] ?? 'Món'} × ${it['quantity'] ?? 1}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if ('${it['note'] ?? ''}'.trim().isNotEmpty)
-                                      Text(
-                                        'Ghi chú: ${it['note']}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textMuted,
+                        Builder(
+                          builder: (_) {
+                            final num? qNum =
+                                num.tryParse('${it['quantity'] ?? 1}');
+                            final String cleanQty = qNum == null
+                                ? '${it['quantity'] ?? 1}'
+                                : (qNum == qNum.roundToDouble()
+                                    ? '${qNum.toInt()}'
+                                    : '$qNum');
+                            final double unitP =
+                                double.tryParse('${it['unit_price'] ?? 0}') ??
+                                    0.0;
+                            final double qtyD = (qNum ?? 1).toDouble();
+                            final double lineSub = unitP > 0
+                                ? double.parse(
+                                    (unitP * qtyD).toStringAsFixed(2),
+                                  )
+                                : (double.tryParse(
+                                      '${it['total_price'] ?? 0}',
+                                    ) ??
+                                    0.0);
+
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          '${td(it['product_name'] ?? 'Món')} × $cleanQty',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                  ],
-                                ),
+                                        if ('${it['note'] ?? ''}'
+                                            .trim()
+                                            .isNotEmpty)
+                                          Text(
+                                            '${tr('Notiz', 'Note', 'Ghi chú')}: ${td(it['note'])}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    formatMoney(lineSub),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                formatMoney(it['total_price'] ?? 0),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 10),
                     child: Divider(height: 1),
                   ),
+                  if (tax > 0 || disc > 0) ...<Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          tr('Zwischensumme:', 'Subtotal:', 'Tạm tính:'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          formatMoney(sub),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (tax > 0) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            tr('MwSt. (VAT):', 'VAT:', 'Thuế VAT:'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            formatMoney(tax),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (disc > 0) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            tr('Rabatt:', 'Discount:', 'Giảm giá:'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '-${formatMoney(disc)}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Text(
-                        'Tổng thanh toán:',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      Text(
+                        tr('Gesamtsumme:', 'Total Paid:', 'Tổng thanh toán:'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        formatMoney(detail['total_amount'] ?? row['total'] ?? 0),
+                        formatMoney(total),
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 16,
@@ -1730,7 +2754,7 @@ class _CrudPageState extends State<CrudPage> {
           actions: <Widget>[
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Đóng'),
+              child: Text(td('Đóng')),
             ),
           ],
         ),
@@ -1764,13 +2788,72 @@ class _CrudPageState extends State<CrudPage> {
           ? () => setState(() {
                 search.clear();
                 _tableStatusFilter = 'ALL';
+                _productStatusFilter = 'ALL';
+                _contactStatusFilter = 'ALL';
                 _currentPage = 0;
               })
-          : (!readOnly ? () => edit() : null),
+          : ((!readOnly && _m.path != '/contacts') ? () => edit() : null),
     );
   }
 
   List<Widget> _buildTableFilters() {
+    if (_m.path == '/contacts') {
+      return <Widget>[
+        AppFilterPicker<String>(
+          title: tr('Nach Status filtern', 'Filter by status', 'Lọc theo trạng thái xử lý'),
+          prefixLabel: tr('Status', 'Status', 'Trạng thái'),
+          icon: Icons.mark_email_read_outlined,
+          value: _contactStatusFilter,
+          options: <AppFilterOption<String>>[
+            AppFilterOption<String>(
+              value: 'ALL',
+              label: tr('Alle Anfragen', 'All Messages', 'Tất cả'),
+            ),
+            for (final String stCode in _contactStatusCodes)
+              AppFilterOption<String>(
+                value: stCode,
+                label: _contactStatusLabel(stCode),
+              ),
+          ],
+          onChanged: (String next) => setState(() {
+            _contactStatusFilter = next;
+            _currentPage = 0;
+          }),
+        ),
+      ];
+    }
+    if (_m.path == '/products') {
+      return <Widget>[
+        AppFilterPicker<String>(
+          title: tr('Nach Status filtern', 'Filter products', 'Lọc trạng thái mặt hàng'),
+          prefixLabel: tr('Filter', 'Filter', 'Hiển thị'),
+          icon: Icons.tune_rounded,
+          value: _productStatusFilter,
+          options: <AppFilterOption<String>>[
+            AppFilterOption<String>(
+              value: 'ALL',
+              label: tr('Alle Gerichte', 'All Items', 'Tất cả'),
+            ),
+            AppFilterOption<String>(
+              value: 'AVAILABLE',
+              label: tr('Im Verkauf', 'On Sale', 'Đang mở bán'),
+            ),
+            AppFilterOption<String>(
+              value: 'PAUSED',
+              label: tr('Pausiert', 'Paused', 'Tạm ngưng bán'),
+            ),
+            AppFilterOption<String>(
+              value: 'FEATURED',
+              label: tr('Empfehlung', 'Featured', 'Món nổi bật'),
+            ),
+          ],
+          onChanged: (String next) => setState(() {
+            _productStatusFilter = next;
+            _currentPage = 0;
+          }),
+        ),
+      ];
+    }
     if (_m.path == '/tables') {
       return <Widget>[
         AppFilterPicker<String>(
@@ -1839,7 +2922,10 @@ class _CrudPageState extends State<CrudPage> {
     final List<Map<String, dynamic>> visibleRows = _filteredRows;
     final bool hasSearch = search.text.trim().isNotEmpty;
     final bool hasFilter =
-        hasSearch || (_m.path == '/tables' && _tableStatusFilter != 'ALL');
+        hasSearch ||
+        (_m.path == '/tables' && _tableStatusFilter != 'ALL') ||
+        (_m.path == '/products' && _productStatusFilter != 'ALL') ||
+        (_m.path == '/contacts' && _contactStatusFilter != 'ALL');
     final bool isMobile = AppBreakpoints.isMobile(context);
 
     final int totalPages = visibleRows.isEmpty
@@ -1858,25 +2944,45 @@ class _CrudPageState extends State<CrudPage> {
 
         final List<Widget> topChildren = <Widget>[
           AppPageHeader(
-            title: _m.title,
+            title: td(_m.title),
             subtitle: readOnly
-                ? 'Tra cứu dữ liệu tổng hợp và lịch sử giao dịch theo thời gian thực.'
-                : 'Quản lý thêm mới, cập nhật và tra cứu nhanh danh sách ${_m.title.toLowerCase()}.',
+                ? tr(
+                    'Echtzeit-Berichtsdaten und Transaktionsverlauf.',
+                    'Real-time summary reports and transaction history.',
+                    'Tra cứu dữ liệu tổng hợp và lịch sử giao dịch theo thời gian thực.',
+                  )
+                : tr(
+                    'Einträge in ${td(_m.title)} anlegen, bearbeiten und durchsuchen.',
+                    'Create, update, and search records in ${td(_m.title)}.',
+                    'Quản lý thêm mới, cập nhật và tra cứu nhanh danh sách ${_m.title.toLowerCase()}.',
+                  ),
             icon: _m.icon,
             hideTitleOnMobile: true,
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm + 2),
           AppActionBar(
             searchController: search,
-            searchHint: 'Tìm nhanh trong ${_m.title.toLowerCase()}...',
+            searchHint: tr(
+              'Schnellsuche in ${td(_m.title)}...',
+              'Search in ${td(_m.title)}...',
+              'Tìm nhanh trong ${_m.title.toLowerCase()}...',
+            ),
             onSearchChanged: (_) => setState(() => _currentPage = 0),
             onSearchSubmitted: (_) => load(),
             countLabel: hasFilter
-                ? 'Đang hiển thị ${visibleRows.length} / ${rows.length} bản ghi'
-                : 'Đang hiển thị ${visibleRows.length} bản ghi',
+                ? tr(
+                    '${visibleRows.length} / ${rows.length} Einträge',
+                    'Showing ${visibleRows.length} / ${rows.length} records',
+                    'Đang hiển thị ${visibleRows.length} / ${rows.length} bản ghi',
+                  )
+                : tr(
+                    '${visibleRows.length} Einträge',
+                    'Showing ${visibleRows.length} records',
+                    'Đang hiển thị ${visibleRows.length} bản ghi',
+                  ),
             onRefresh: load,
             refreshing: loading,
-            onAdd: readOnly ? null : () => edit(),
+            onAdd: (readOnly || _m.path == '/contacts') ? null : () => edit(),
             filters: _buildTableFilters(),
           ),
           if (error != null) ...<Widget>[
@@ -1891,111 +2997,208 @@ class _CrudPageState extends State<CrudPage> {
         ];
 
         Widget buildDataTableWidget({required bool scrollVertically}) {
-          final horizontalTable = SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: (box.maxWidth - 32).clamp(0.0, 960.0),
-              ),
-              child: DataTable(
-                headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
-                headingRowHeight: 48,
-                dataRowMinHeight: 54,
-                dataRowMaxHeight: 66,
-                columns: <DataColumn>[
-                  for (final Col column in _m.cols)
-                    DataColumn(
-                      label: Text(
-                        _cleanLabel(column.key),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+          final bool denseTable = _m.cols.length >= 10;
+          final int colCount = _m.cols.length;
+          return LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints tableBox) {
+              final double fallbackW =
+                  (box.maxWidth - pad * 2 - 4).clamp(0.0, 4000.0);
+              final double rawW = tableBox.maxWidth.isFinite
+                  ? tableBox.maxWidth
+                  : fallbackW;
+              final double minTableW =
+                  (rawW - (scrollVertically ? 12 : 0)).clamp(0.0, 4000.0);
+
+              final Widget dataTable = ConstrainedBox(
+                constraints: BoxConstraints(minWidth: minTableW),
+                child: DataTable(
+                  columnSpacing:
+                      denseTable ? 12 : (colCount <= 3 ? 32 : 20),
+                  horizontalMargin: denseTable ? 12 : 20,
+                  headingRowColor:
+                      WidgetStateProperty.all(AppColors.surfaceAlt),
+                  headingRowHeight: 46,
+                  dataRowMinHeight: 54,
+                  dataRowMaxHeight: 92,
+                  columns: <DataColumn>[
+                    for (final Col column in _m.cols)
+                      DataColumn(
+                        tooltip: _cleanLabel(column.key),
+                        label: Text(
+                          _tableHeaderLabel(column, denseTable: denseTable),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                  if (!readOnly || _m.path == '/orders')
-                    const DataColumn(
-                      label: Text(
-                        'Thao tác',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                    if (!readOnly || _m.path == '/orders')
+                      DataColumn(
+                        label: Text(
+                          td('Thao tác'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                ],
-                rows: <DataRow>[
-                  for (final Map<String, dynamic> row in pageRows)
-                    DataRow(
-                      cells: <DataCell>[
-                        for (final Col column in _m.cols)
-                          DataCell(_renderCell(column, row)),
-                        if (_m.path == '/orders')
-                          DataCell(
-                            Tooltip(
-                              message: 'Xem chi tiết đơn hàng',
-                              child: IconButton(
-                                icon: const Icon(
-                                  Icons.visibility_outlined,
-                                  color: _editBlue,
-                                  size: 19,
+                  ],
+                  rows: <DataRow>[
+                    for (final Map<String, dynamic> row in pageRows)
+                      DataRow(
+                        cells: <DataCell>[
+                          for (final Col column in _m.cols)
+                            DataCell(_renderCell(column, row)),
+                          if (_m.path == '/orders')
+                            DataCell(
+                              Tooltip(
+                                message: tr(
+                                  'Bestelldetails anzeigen',
+                                  'View order details',
+                                  'Xem chi tiết đơn hàng',
                                 ),
-                                onPressed: () => _showOrderDetailsDialog(row),
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.visibility_outlined,
+                                    color: _editBlue,
+                                    size: 19,
+                                  ),
+                                  onPressed: () =>
+                                      _showOrderDetailsDialog(row),
+                                ),
+                              ),
+                            )
+                          else if (!readOnly)
+                            DataCell(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Tooltip(
+                                    message: tr(
+                                      'Vollständige Details',
+                                      'View full details',
+                                      'Xem đầy đủ nội dung',
+                                    ),
+                                    child: IconButton(
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: AppColors.surfaceAlt,
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: AppRadius.smAll,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.visibility_outlined,
+                                        color: AppColors.textSecondary,
+                                        size: 17,
+                                      ),
+                                      onPressed: () =>
+                                          _showRecordFullDetailDialog(row),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Tooltip(
+                                    message: td('Sửa'),
+                                    child: IconButton(
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      style: IconButton.styleFrom(
+                                        backgroundColor:
+                                            _editBlue.withValues(alpha: 0.1),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: AppRadius.smAll,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        color: _editBlue,
+                                        size: 17.5,
+                                      ),
+                                      onPressed: () => edit(row),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Tooltip(
+                                    message: td('Xóa'),
+                                    child: IconButton(
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: AppColors.dangerBg,
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: AppRadius.smAll,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: AppColors.danger,
+                                        size: 17.5,
+                                      ),
+                                      onPressed: () => remove(row),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          )
-                        else if (!readOnly)
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Tooltip(
-                                  message: 'Chỉnh sửa',
-                                  child: IconButton(
-                                    style: IconButton.styleFrom(
-                                      backgroundColor:
-                                          _editBlue.withValues(alpha: 0.1),
-                                      shape: const RoundedRectangleBorder(
-                                        borderRadius: AppRadius.smAll,
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      color: _editBlue,
-                                      size: 19,
-                                    ),
-                                    onPressed: () => edit(row),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Tooltip(
-                                  message: 'Xóa bản ghi',
-                                  child: IconButton(
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.dangerBg,
-                                      shape: const RoundedRectangleBorder(
-                                        borderRadius: AppRadius.smAll,
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: AppColors.danger,
-                                      size: 19,
-                                    ),
-                                    onPressed: () => remove(row),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
+                  ],
+                ),
+              );
+
+              if (!scrollVertically) {
+                return Scrollbar(
+                  controller: _hTableScrollCtrl,
+                  thumbVisibility: true,
+                  scrollbarOrientation: ScrollbarOrientation.bottom,
+                  notificationPredicate: (ScrollNotification n) =>
+                      n.metrics.axis == Axis.horizontal,
+                  child: SingleChildScrollView(
+                    controller: _hTableScrollCtrl,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: dataTable,
+                  ),
+                );
+              }
+
+              return Scrollbar(
+                controller: _vTableScrollCtrl,
+                thumbVisibility: true,
+                notificationPredicate: (ScrollNotification n) =>
+                    n.metrics.axis == Axis.vertical,
+                child: Scrollbar(
+                  controller: _hTableScrollCtrl,
+                  thumbVisibility: true,
+                  scrollbarOrientation: ScrollbarOrientation.bottom,
+                  notificationPredicate: (ScrollNotification n) =>
+                      n.metrics.axis == Axis.horizontal,
+                  child: SingleChildScrollView(
+                    controller: _hTableScrollCtrl,
+                    scrollDirection: Axis.horizontal,
+                    child: SingleChildScrollView(
+                      controller: _vTableScrollCtrl,
+                      padding: const EdgeInsets.only(right: 12, bottom: 12),
+                      child: dataTable,
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+              );
+            },
           );
-          if (!scrollVertically) return horizontalTable;
-          return SingleChildScrollView(child: horizontalTable);
         }
 
         Widget buildPaginationFooter() => Padding(
@@ -2007,7 +3210,11 @@ class _CrudPageState extends State<CrudPage> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
                   Text(
-                    'Trang ${safePage + 1} / $totalPages',
+                    tr(
+                      'Seite ${safePage + 1} / $totalPages',
+                      'Page ${safePage + 1} / $totalPages',
+                      'Trang ${safePage + 1} / $totalPages',
+                    ),
                     style: AppTextStyles.label.copyWith(
                       color: AppColors.textSecondary,
                       fontSize: 13,
@@ -2087,7 +3294,7 @@ class _CrudPageState extends State<CrudPage> {
         }
 
         return Padding(
-          padding: EdgeInsets.all(pad),
+          padding: EdgeInsets.fromLTRB(pad, AppSpacing.md, pad, AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -2176,13 +3383,30 @@ class _CrudEditorDialogState extends State<_CrudEditorDialog> {
           initialText.contains('T')) {
         initialText = initialText.split('T').first.trim();
       }
-      if (column.key == 'is_active' || column.key == 'is_available') {
+      if (column.key == 'is_active' ||
+          column.key == 'is_available' ||
+          column.key == 'is_approved') {
         if (widget.initialRow == null) {
           initialText = '1';
         } else {
           final lower = initialText.toLowerCase();
-          initialText = (lower == '0' || lower == 'false') ? '0' : '1';
+          initialText =
+              (lower == '0' || lower == 'false' || lower.isEmpty) ? '0' : '1';
         }
+      } else if (column.key == 'is_featured') {
+        if (widget.initialRow == null) {
+          initialText = '0';
+        } else {
+          final lower = initialText.toLowerCase();
+          initialText = (lower == '1' || lower == 'true') ? '1' : '0';
+        }
+      }
+      if (column.key == 'status' && widget.menuPath == '/contacts') {
+        final String upper = initialText.toUpperCase();
+        initialText = <String>{'NEW', 'READ', 'REPLIED', 'ARCHIVED'}
+                .contains(upper)
+            ? upper
+            : 'NEW';
       }
       if (widget.initialRow == null && initialText.isEmpty) {
         if (column.key == 'food_type') initialText = 'FOOD';

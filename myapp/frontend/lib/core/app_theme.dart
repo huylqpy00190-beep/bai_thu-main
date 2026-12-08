@@ -345,6 +345,18 @@ abstract final class AppTheme {
         ),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbVisibility: const WidgetStatePropertyAll<bool>(true),
+        thickness: const WidgetStatePropertyAll<double>(6.5),
+        radius: const Radius.circular(999),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.dragged) ||
+              states.contains(WidgetState.hovered)) {
+            return AppColors.primary.withValues(alpha: 0.72);
+          }
+          return AppColors.textMuted.withValues(alpha: 0.36);
+        }),
+      ),
     );
   }
 }

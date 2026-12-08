@@ -15,8 +15,9 @@ class AppFilterOption<T> {
 
 /// Bộ lọc đa năng:
 /// - Trên điện thoại: gộp thành 1 nút duy nhất, chạm vào mở BottomSheet cho chọn.
-/// - Trên máy tính/tablet: giữ nguyên dải ChoiceChip trực quan.
-class AppFilterPicker<T> extends StatelessWidget {
+/// - Trên máy tính/tablet: tự động xuống dòng (Wrap) để không bị cắt khuất mục ở rìa phải,
+///   kèm chế độ Mở rộng / Thu gọn và hộp thoại chọn nhanh khi danh sách rất dài.
+class AppFilterPicker<T> extends StatefulWidget {
   final String title;
   final String? prefixLabel;
   final T value;
@@ -38,15 +39,30 @@ class AppFilterPicker<T> extends StatelessWidget {
     this.fullWidthMobile = true,
   });
 
+  @override
+  State<AppFilterPicker<T>> createState() => _AppFilterPickerState<T>();
+}
+
+class _AppFilterPickerState<T> extends State<AppFilterPicker<T>> {
+  bool _expanded = false;
+  final ScrollController _wrapScrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    _wrapScrollCtrl.dispose();
+    super.dispose();
+  }
+
   AppFilterOption<T>? get _selectedOption {
-    for (final opt in options) {
-      if (opt.value == value) return opt;
+    for (final opt in widget.options) {
+      if (opt.value == widget.value) return opt;
     }
-    return options.isEmpty ? null : options.first;
+    return widget.options.isEmpty ? null : widget.options.first;
   }
 
   Future<void> _openSheet(BuildContext context) async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final options = widget.options;
     final pickedIndex = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -55,7 +71,7 @@ class AppFilterPicker<T> extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
       builder: (sheetCtx) {
-        final maxHeight = MediaQuery.sizeOf(sheetCtx).height * 0.65;
+        final maxHeight = MediaQuery.sizeOf(sheetCtx).height * 0.72;
         return SafeArea(
           top: false,
           child: ConstrainedBox(
@@ -86,7 +102,7 @@ class AppFilterPicker<T> extends StatelessWidget {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          title,
+                          '${widget.title} (${options.length})',
                           style: AppTextStyles.sectionTitle.copyWith(
                             fontSize: 16.5,
                           ),
@@ -116,7 +132,7 @@ class AppFilterPicker<T> extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xxs),
                     itemBuilder: (_, idx) {
                       final opt = options[idx];
-                      final isSelected = opt.value == value;
+                      final isSelected = opt.value == widget.value;
                       return ListTile(
                         minTileHeight: 48,
                         shape: const RoundedRectangleBorder(
@@ -167,22 +183,53 @@ class AppFilterPicker<T> extends StatelessWidget {
         pickedIndex >= 0 &&
         pickedIndex < options.length) {
       final selectedVal = options[pickedIndex].value;
-      if (selectedVal != value) {
-        onChanged(selectedVal);
+      if (selectedVal != widget.value) {
+        widget.onChanged(selectedVal);
       }
     }
+  }
+
+  Widget _buildChip(AppFilterOption<T> opt) {
+    final isSelected = opt.value == widget.value;
+    return ChoiceChip(
+      avatar: opt.icon != null
+          ? Icon(
+              opt.icon,
+              size: 16,
+              color:
+                  isSelected ? AppColors.textOnPrimary : AppColors.primary,
+            )
+          : null,
+      label: Text(opt.label),
+      selected: isSelected,
+      showCheckmark: false,
+      selectedColor: AppColors.primary,
+      backgroundColor: AppColors.surface,
+      side: BorderSide(
+        color: isSelected ? AppColors.primary : AppColors.border,
+      ),
+      shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+      labelStyle: TextStyle(
+        color:
+            isSelected ? AppColors.textOnPrimary : AppColors.textPrimary,
+        fontSize: 12.5,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+      ),
+      onSelected: (_) => widget.onChanged(opt.value),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final isMobile = AppBreakpoints.isMobile(context);
+    final options = widget.options;
 
     if (isMobile) {
       final current = _selectedOption;
       final displayLabel = current == null
-          ? title
-          : (prefixLabel != null && prefixLabel!.isNotEmpty
-              ? '$prefixLabel: ${current.label}'
+          ? widget.title
+          : (widget.prefixLabel != null && widget.prefixLabel!.isNotEmpty
+              ? '${widget.prefixLabel}: ${current.label}'
               : current.label);
 
       final button = InkWell(
@@ -205,15 +252,16 @@ class AppFilterPicker<T> extends StatelessWidget {
             boxShadow: AppShadows.sm,
           ),
           child: Row(
-            mainAxisSize: fullWidthMobile ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisSize:
+                widget.fullWidthMobile ? MainAxisSize.max : MainAxisSize.min,
             children: <Widget>[
               Icon(
-                current?.icon ?? icon,
+                current?.icon ?? widget.icon,
                 size: 18,
                 color: AppColors.primaryDark,
               ),
               const SizedBox(width: AppSpacing.sm),
-              if (fullWidthMobile)
+              if (widget.fullWidthMobile)
                 Expanded(
                   child: Text(
                     displayLabel,
@@ -250,61 +298,114 @@ class AppFilterPicker<T> extends StatelessWidget {
         ),
       );
 
-      return fullWidthMobile
+      return widget.fullWidthMobile
           ? SizedBox(width: double.infinity, child: button)
           : button;
     }
 
-    final chips = <Widget>[
-      for (final opt in options)
-        ChoiceChip(
-          avatar: opt.icon != null
-              ? Icon(
-                  opt.icon,
-                  size: 16,
-                  color: opt.value == value
-                      ? AppColors.textOnPrimary
-                      : AppColors.primary,
-                )
-              : null,
-          label: Text(opt.label),
-          selected: opt.value == value,
-          showCheckmark: false,
-          selectedColor: AppColors.primary,
-          backgroundColor: AppColors.surface,
-          side: BorderSide(
-            color: opt.value == value ? AppColors.primary : AppColors.border,
-          ),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
-          labelStyle: TextStyle(
-            color: opt.value == value
-                ? AppColors.textOnPrimary
-                : AppColors.textPrimary,
-            fontSize: 12.5,
-            fontWeight: opt.value == value ? FontWeight.w700 : FontWeight.w600,
-          ),
-          onSelected: (_) => onChanged(opt.value),
-        ),
-    ];
+    const int previewCap = 10;
+    final bool canCollapse =
+        widget.scrollableDesktop && options.length > previewCap;
 
-    if (scrollableDesktop) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: <Widget>[
-            for (var i = 0; i < chips.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: AppSpacing.sm),
-              chips[i],
-            ],
-          ],
+    final List<AppFilterOption<T>> displayedOptions;
+    if (canCollapse && !_expanded) {
+      final topSlice = options.take(previewCap - 1).toList();
+      final selectedOpt = _selectedOption;
+      if (selectedOpt != null &&
+          !topSlice.any((o) => o.value == selectedOpt.value)) {
+        topSlice.add(selectedOpt);
+      }
+      displayedOptions = topSlice;
+    } else {
+      displayedOptions = options;
+    }
+
+    final int hiddenCount = options.length - displayedOptions.length;
+
+    final wrapWidget = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        for (final opt in displayedOptions) _buildChip(opt),
+        if (canCollapse && hiddenCount > 0)
+          ActionChip(
+            avatar: const Icon(
+              Icons.unfold_more_rounded,
+              size: 16,
+              color: AppColors.primaryDark,
+            ),
+            label: Text('+$hiddenCount mục khác'),
+            backgroundColor: AppColors.primarySoft,
+            side: BorderSide(
+              color: AppColors.primary.withValues(alpha: 0.35),
+            ),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+            labelStyle: const TextStyle(
+              color: AppColors.primaryDark,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+            onPressed: () => setState(() => _expanded = true),
+          ),
+        if (canCollapse && _expanded) ...<Widget>[
+          ActionChip(
+            avatar: const Icon(
+              Icons.unfold_less_rounded,
+              size: 16,
+              color: AppColors.textSecondary,
+            ),
+            label: const Text('Thu gọn'),
+            backgroundColor: AppColors.surfaceAlt,
+            side: const BorderSide(color: AppColors.border),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+            labelStyle: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+            onPressed: () => setState(() => _expanded = false),
+          ),
+          ActionChip(
+            avatar: const Icon(
+              Icons.list_alt_rounded,
+              size: 16,
+              color: AppColors.primaryDark,
+            ),
+            label: Text('Danh sách (${options.length})'),
+            backgroundColor: AppColors.surface,
+            side: BorderSide(
+              color: AppColors.primary.withValues(alpha: 0.4),
+            ),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+            labelStyle: const TextStyle(
+              color: AppColors.primaryDark,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+            onPressed: () => _openSheet(context),
+          ),
+        ],
+      ],
+    );
+
+    if (canCollapse && _expanded && options.length > 16) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 168),
+        child: Scrollbar(
+          controller: _wrapScrollCtrl,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _wrapScrollCtrl,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: wrapWidget,
+            ),
+          ),
         ),
       );
     }
 
-    return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
-      children: chips,
-    );
+    return wrapWidget;
   }
 }

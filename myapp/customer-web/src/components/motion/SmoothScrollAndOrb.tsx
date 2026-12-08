@@ -2,19 +2,19 @@ import { useEffect, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 /**
- * Provides desktop inertial smooth wheel scrolling (respecting nested scrollable
- * containers and prefers-reduced-motion) plus a floating circular scroll-progress
- * Back-To-Top orb.
+ * Lightweight Back-To-Top progress button using 100% native browser scrolling
+ * (zero wheel event interception / zero scroll-jacking for effortless usability).
  */
 export function SmoothScrollAndOrb() {
   const { isCartOpen } = useCart();
   const { activeDishId } = useStore();
+  const { tr } = useLanguage();
   const [showOrb, setShowOrb] = useState(false);
   const [pct, setPct] = useState(0);
 
-  // Track scroll progress for floating orb
   useEffect(() => {
     let rafId: number | null = null;
     const onScroll = () => {
@@ -34,88 +34,6 @@ export function SmoothScrollAndOrb() {
     };
   }, []);
 
-  // Desktop inertial smooth wheel damper
-  useEffect(() => {
-    const isDesktopFine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!isDesktopFine || isReduced) return;
-
-    let targetY = window.scrollY;
-    let currentY = window.scrollY;
-    let ticking = false;
-    let rafId = 0;
-
-    const hasScrollableParent = (el: HTMLElement | null): boolean => {
-      let node = el;
-      while (node && node !== document.body && node !== document.documentElement) {
-        const style = window.getComputedStyle(node);
-        const overflowY = style.overflowY;
-        if (
-          (overflowY === 'auto' || overflowY === 'scroll') &&
-          node.scrollHeight > node.clientHeight + 2
-        ) {
-          return true;
-        }
-        node = node.parentElement;
-      }
-      return false;
-    };
-
-    const animate = () => {
-      const diff = targetY - currentY;
-      if (Math.abs(diff) < 0.6) {
-        currentY = targetY;
-        window.scrollTo(0, currentY);
-        ticking = false;
-        return;
-      }
-      currentY += diff * 0.14;
-      window.scrollTo(0, currentY);
-      rafId = window.requestAnimationFrame(animate);
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) return;
-      if (document.body.style.overflow === 'hidden') return;
-      if (hasScrollableParent(e.target as HTMLElement | null)) return;
-      // Only apply gentle inertial smoothing to discrete wheel ticks; let native trackpad momentum flow naturally
-      if (Math.abs(e.deltaY) < 45) {
-        targetY = window.scrollY;
-        currentY = window.scrollY;
-        return;
-      }
-      e.preventDefault();
-      if (!ticking) {
-        currentY = window.scrollY;
-        targetY = window.scrollY;
-      }
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      targetY = Math.max(0, Math.min(maxScroll, targetY + e.deltaY * 0.92));
-      if (!ticking) {
-        ticking = true;
-        rafId = window.requestAnimationFrame(animate);
-      }
-    };
-
-    const syncOnNativeScroll = () => {
-      if (!ticking) {
-        currentY = window.scrollY;
-        targetY = window.scrollY;
-      }
-    };
-
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('scroll', syncOnNativeScroll, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('scroll', syncOnNativeScroll);
-    };
-  }, []);
-
   const radius = 19;
   const circumference = 2 * Math.PI * radius;
   const strokeOffset = circumference - (pct / 100) * circumference;
@@ -125,7 +43,7 @@ export function SmoothScrollAndOrb() {
   return (
     <button
       type="button"
-      aria-label="Cuộn lên đầu trang"
+      aria-label={tr('Nach oben scrollen', 'Scroll to top', 'Cuộn lên đầu trang')}
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       className={`scroll-top-orb ${showOrb && !drawerOpen ? 'is-visible' : ''}`}
     >
@@ -168,7 +86,7 @@ export function SmoothScrollAndOrb() {
           opacity: 0;
           pointer-events: none;
           transform: translate3d(0, 14px, 0) scale(0.9);
-          transition: opacity 0.35s ease, transform 0.35s var(--ease-luxury);
+          transition: opacity 0.3s ease, transform 0.3s var(--ease-luxury);
         }
         .scroll-top-orb.is-visible {
           opacity: 1;
@@ -176,7 +94,7 @@ export function SmoothScrollAndOrb() {
           transform: translate3d(0, 0, 0) scale(1);
         }
         .scroll-top-orb:hover {
-          transform: translate3d(0, -3px, 0) scale(1.06);
+          transform: translate3d(0, -2px, 0) scale(1.04);
         }
         .scroll-top-orb__icon {
           position: absolute;

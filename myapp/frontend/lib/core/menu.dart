@@ -170,21 +170,6 @@ const menu = <MenuGroup>[
       ],
     ),
     MenuItem(
-      'Đánh giá khách hàng',
-      '/reviews',
-      '/reviews',
-      Icons.reviews_outlined,
-      [
-        idCol,
-        Col('author_name', 'Tên thực khách'),
-        Col('author_title', 'Danh xưng'),
-        Col('rating', 'Số sao'),
-        Col('dish_name', 'Món yêu thích'),
-        Col('content', 'Nội dung đánh giá'),
-        Col('is_approved', 'Duyệt hiển thị'),
-      ],
-    ),
-    MenuItem(
       'Hộp thư liên hệ',
       '/contacts',
       '/contacts',

@@ -105,6 +105,12 @@ class _RolesPageState extends State<RolesPage> {
                 ? e
                 : (e as Map).map((k, v) => MapEntry('$k', v)),
           )
+          .where(
+            (e) => !'${e['permission_code'] ?? ''}'
+                .trim()
+                .toLowerCase()
+                .startsWith('reviews.'),
+          )
           .toList();
 
       if (roles.isNotEmpty) {

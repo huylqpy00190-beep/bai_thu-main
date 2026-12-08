@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_i18n.dart';
 
 /// Mô tả bộ màu hiển thị cho một trạng thái (bàn, đơn hàng, thanh toán, vai trò).
 class StatusStyle {
@@ -101,34 +102,34 @@ abstract final class AppColors {
   static StatusStyle tableStatusStyle(String? rawStatus) {
     switch ((rawStatus ?? '').toUpperCase()) {
       case 'AVAILABLE':
-        return const StatusStyle(
+        return StatusStyle(
           color: tableAvailable,
           background: tableAvailableBg,
-          label: 'Bàn trống',
+          label: tr('Frei', 'Available', 'Bàn trống'),
         );
       case 'OCCUPIED':
-        return const StatusStyle(
+        return StatusStyle(
           color: tableOccupied,
           background: tableOccupiedBg,
-          label: 'Đang có khách',
+          label: tr('Besetzt', 'Occupied', 'Đang có khách'),
         );
       case 'RESERVED':
-        return const StatusStyle(
+        return StatusStyle(
           color: tableReserved,
           background: tableReservedBg,
-          label: 'Đã đặt trước',
+          label: tr('Reserviert', 'Reserved', 'Đã đặt trước'),
         );
       case 'DISABLED':
-        return const StatusStyle(
+        return StatusStyle(
           color: tableDisabled,
           background: tableDisabledBg,
-          label: 'Tạm ngưng',
+          label: tr('Pausiert', 'Disabled', 'Tạm ngưng'),
         );
       default:
-        return const StatusStyle(
+        return StatusStyle(
           color: textSecondary,
           background: surfaceAlt,
-          label: 'Không xác định',
+          label: tr('Unbekannt', 'Unknown', 'Không xác định'),
         );
     }
   }
@@ -137,41 +138,42 @@ abstract final class AppColors {
     switch ((rawStatus ?? '').toUpperCase()) {
       case 'OPEN':
       case 'NEW':
-        return const StatusStyle(
+        return StatusStyle(
           color: waitingCustomer,
           background: waitingCustomerBg,
-          label: 'Chờ xác nhận',
+          label: tr('Offen', 'Open', 'Chờ xác nhận'),
         );
       case 'CONFIRMED':
-        return const StatusStyle(
+        return StatusStyle(
           color: tableReserved,
           background: tableReservedBg,
-          label: 'Đã xác nhận',
+          label: tr('Bestätigt', 'Confirmed', 'Đã xác nhận'),
         );
       case 'PREPARING':
-        return const StatusStyle(
+        return StatusStyle(
           color: warning,
           background: warningBg,
-          label: 'Đang chế biến',
+          label: tr('In Zubereitung', 'Preparing', 'Đang chế biến'),
         );
       case 'SERVED':
       case 'COMPLETED':
-        return const StatusStyle(
+      case 'PAID':
+        return StatusStyle(
           color: success,
           background: successBg,
-          label: 'Hoàn tất',
+          label: tr('Abgeschlossen', 'Completed', 'Hoàn tất'),
         );
       case 'CANCELLED':
-        return const StatusStyle(
+        return StatusStyle(
           color: danger,
           background: dangerBg,
-          label: 'Đã hủy',
+          label: tr('Storniert', 'Cancelled', 'Đã hủy'),
         );
       default:
-        return const StatusStyle(
+        return StatusStyle(
           color: textSecondary,
           background: surfaceAlt,
-          label: 'Đang xử lý',
+          label: tr('In Bearbeitung', 'Processing', 'Đang xử lý'),
         );
     }
   }

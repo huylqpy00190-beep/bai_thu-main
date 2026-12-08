@@ -4,49 +4,32 @@ import {
   ArrowUpRight,
   Flame,
   Plus,
-  Star,
   Sparkles,
   Users,
   Calendar,
   Copy,
   Check,
-  Quote,
 } from 'lucide-react';
 import { HeroSection } from '../components/home/HeroSection';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { Reveal, ParallaxImage } from '../components/ui/Reveal';
 import { MagneticButton } from '../components/ui/MagneticButton';
+import {
+  AccentText,
+  CircularText,
+  CountUp,
+  InfiniteMarquee,
+  ShinyText,
+  SoftAurora,
+  SpotlightCard,
+  StarBorder,
+  TiltedCard,
+} from '../components/motion/HearthMotion';
 import { useStore } from '../context/StoreContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, resolveMediaUrl } from '../services/api';
-
-const BRAND_STORY_ACTS = [
-  {
-    num: '01',
-    tag: 'NGUỒN CỘI BẢN ĐỊA',
-    title: 'Hành trình từ nông trại cao nguyên đến vùng biển sớm',
-    body: 'Mỗi bình minh, đội ngũ bếp tiếp nhận hải sản đánh bắt trong ngày từ Phú Quốc – Nha Trang, rau củ hữu cơ sương sớm Đà Lạt cùng gia vị hạt tiêu rừng, mắc khén và tỏi đen Lý Sơn.',
-    image:
-      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1100&q=85',
-  },
-  {
-    num: '02',
-    tag: 'NGHỆ THUẬT LỬA & KHÓI',
-    title: 'Than trắng Binchotan 900°C & gỗ nhãn cổ thụ',
-    body: 'Không dùng gas công nghiệp, từng thớ thịt Wagyu ủ khô 28 ngày được khóa trọn độ ngọt mọng trên bức xạ hồng ngoại tinh khiết của than Binchotan và làn khói gỗ nhãn thơm dịu.',
-    image:
-      'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1100&q=85',
-  },
-  {
-    num: '03',
-    tag: 'BẢN GIAO HƯỞNG VỊ GIÁC',
-    title: 'Hầm rượu hơn 400 nhãn & nghệ thuật phục vụ tại bàn',
-    body: 'Chuyên gia Sommelier thiết kế lộ trình kết hợp rượu vang Bordeaux Grand Cru và cocktail ủ khói thùng sồi riêng biệt cho từng thực đơn tối của Quý khách.',
-    image:
-      'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=1100&q=85',
-  },
-];
+import { useLanguage } from '../i18n/LanguageContext';
 
 export function HomePage() {
   const {
@@ -54,17 +37,76 @@ export function HomePage() {
     featuredProducts,
     products,
     areas,
-    reviews,
     events,
     coupons,
     openDishDetail,
   } = useStore();
   const { addItem, setSelectedCouponCode, openCart } = useCart();
   const { notify } = useToast();
+  const { lang, tr, td } = useLanguage();
+
+  const marqueeNotes = [
+    tr('Täglich glühender Binchotan-Holzkohlegrill', 'Daily glowing Binchotan charcoal grill', 'Bếp than hồng đỏ lửa mỗi ngày'),
+    tr('Fangfrische Meeresfrüchte jeden Morgen', 'Fresh morning-selected coastal seafood', 'Hải sản tươi tuyển chọn mỗi sớm'),
+    tr('28 Tage Dry-Aged Rindfleisch', '28-day dry-aged prime beef cuts', 'Thịt bò ủ khô mềm ngọt tự nhiên'),
+    tr('Bio-Gemüse & frische Bergkräuter', 'Seasonal organic vegetables & herbs', 'Rau củ hữu cơ Đà Lạt theo mùa'),
+    tr('Erlesener Weinkeller & Signature-Cocktails', 'Curated wine cellar & craft cocktails', 'Hầm rượu vang & cocktail pha chế thủ công'),
+    tr('Schnelle & kostenfreie Online-Reservierung', 'Fast, complimentary online table booking', 'Giữ bàn trực tuyến nhanh chóng, miễn phí'),
+  ];
+
+  const brandStoryActs = [
+    {
+      num: '01',
+      tag: tr('FRISCHE ZUTATEN JEDEN MORGEN', 'FRESH MORNING INGREDIENTS', 'NGUYÊN LIỆU TƯƠI MỖI SÁNG'),
+      title: tr(
+        'Sorgfältig ausgewählt von der Küste bis zum Hochland',
+        'Carefully sourced from morning coasts to highland farms',
+        'Chọn lọc kỹ từ vùng biển sớm đến nông trại cao nguyên'
+      ),
+      body: tr(
+        'Jeden Morgen empfängt unsere Küche fangfrische Meeresfrüchte, knackiges Bio-Gemüse sowie charakteristische Gewürze wie wilden Bergpfeffer und schwarzen Knoblauch.',
+        'Each morning our kitchen receives day-boat seafood, crisp highland produce, and signature spices such as wild mountain pepper and black garlic.',
+        'Mỗi buổi sáng, gian bếp tiếp nhận hải sản đánh bắt trong ngày từ Phú Quốc – Nha Trang, rau củ tươi Đà Lạt cùng các loại gia vị đặc trưng Việt Nam như tiêu rừng, mắc khén và tỏi Lý Sơn.'
+      ),
+      image:
+        'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1100&q=85',
+    },
+    {
+      num: '02',
+      tag: tr('BINCHOTAN-KOHLE & EDELHOLZ', 'BINCHOTAN CHARCOAL & FRUITWOOD', 'BẾP NƯỚNG THAN TRẮNG & GỖ NHÃN'),
+      title: tr(
+        'Perfekte Garstufe mit sanftem, natürlichem Holzrauch',
+        'Exact doneness kissed by gentle natural wood smoke',
+        'Độ chín vừa vặn cùng hương khói gỗ tự nhiên dịu nhẹ'
+      ),
+      body: tr(
+        'Statt auf Industriegas grillen wir unsere Steaks und Meeresfrüchte direkt über weißer Binchotan-Kohle und trockenem Edelholz — außen aromatisch geröstet, innen zart und saftig.',
+        'Rather than industrial gas, every cut of beef and seafood is grilled directly over white Binchotan charcoal and seasoned fruitwood for a savoury crust and juicy center.',
+        'Thay vì bếp gas công nghiệp, từng phần thịt bò và hải sản được nướng trực tiếp trên than trắng Binchotan và củi gỗ nhãn khô, giúp lớp vỏ xém thơm mà bên trong vẫn giữ trọn vị ngọt mọng.'
+      ),
+      image:
+        'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1100&q=85',
+    },
+    {
+      num: '03',
+      tag: tr('VOLLENDETER GENUSS AM TISCH', 'TABLESIDE HOSPITALITY', 'TRẢI NGHIỆM TRỌN VẸN TẠI BÀN'),
+      title: tr(
+        'Harmonische Weinbegleitung & aufmerksamer Service',
+        'Harmonious wine pairings & warm, attentive service',
+        'Đồ uống kết hợp hài hòa & phục vụ chu đáo, gần gũi'
+      ),
+      body: tr(
+        'Unser Serviceteam empfiehlt Ihnen gerne den passenden Wein oder Signature-Cocktail zu Ihrem Gericht, damit jeder Abend entspannt in Erinnerung bleibt.',
+        'Our hosts gladly recommend the ideal wine or craft cocktail to complement your dish, making every dinner relaxed and memorable.',
+        'Đội ngũ phục vụ luôn sẵn sàng gợi ý loại rượu vang hoặc ly cocktail hợp khẩu vị nhất với món bạn chọn, để mỗi bữa ăn đều thư thái và đáng nhớ.'
+      ),
+      image:
+        'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=1100&q=85',
+    },
+  ];
 
   const showcaseDishes = (featuredProducts.length > 0 ? featuredProducts : products).slice(0, 6);
   const [activeDishIdx, setActiveDishIdx] = useState(0);
-  const [activeReviewIdx, setActiveReviewIdx] = useState(0);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const currentDish = showcaseDishes[activeDishIdx] || showcaseDishes[0] || null;
@@ -75,9 +117,23 @@ export function HomePage() {
   const handleQuickAdd = (dish: (typeof showcaseDishes)[number]) => {
     const ok = addItem(dish, 1);
     if (ok) {
-      notify(`Đã thêm "${dish.product_name}" vào Khay món`, { kind: 'success' });
+      notify(
+        tr(
+          `"${td(dish.product_name)}" zur Auswahl hinzugefügt`,
+          `Added "${td(dish.product_name)}" to your order`,
+          `Đã thêm "${dish.product_name}" vào giỏ món`
+        ),
+        { kind: 'success' }
+      );
     } else {
-      notify('Món này hiện đã hết phần phục vụ trong ca', { kind: 'error' });
+      notify(
+        tr(
+          'Dieses Gericht ist derzeit ausverkauft',
+          'This dish is currently sold out',
+          'Món này hiện đã tạm hết phần phục vụ'
+        ),
+        { kind: 'error' }
+      );
     }
   };
 
@@ -85,10 +141,17 @@ export function HomePage() {
     setSelectedCouponCode(code);
     setCopiedCode(code);
     navigator.clipboard?.writeText(code).catch(() => {});
-    notify(`Đã lưu mã ưu đãi ${code}`, {
-      kind: 'success',
-      description: 'Mã đã được áp dụng sẵn trong Khay chọn món của Quý khách.',
-    });
+    notify(
+      tr(`Gutscheincode ${code} aktiviert`, `Promo code ${code} applied`, `Đã lưu mã ưu đãi ${code}`),
+      {
+        kind: 'success',
+        description: tr(
+          'Der Rabatt wurde in Ihrer Auswahl hinterlegt.',
+          'Your discount has been saved to your order.',
+          'Mã giảm giá đã được áp dụng sẵn trong giỏ món của bạn.'
+        ),
+      }
+    );
     window.setTimeout(() => setCopiedCode(null), 2500);
   };
 
@@ -97,70 +160,123 @@ export function HomePage() {
       {/* 1. HERO SECTION */}
       <HeroSection />
 
-      {/* 2. GIỚI THIỆU NHÀ HÀNG — Warm Alabaster Cream Editorial Chapter */}
+      {/* 1.5. PAUSE-ON-HOVER INFINITE CULINARY RIBBON */}
+      <InfiniteMarquee
+        durationSec={36}
+        items={marqueeNotes.map((note, idx) => (
+          <span key={idx} className="hearth-marquee__item">
+            <Flame size={14} />
+            <span>{note}</span>
+          </span>
+        ))}
+      />
+
+      {/* 2. RESTAURANT INTRO */}
       <section className="section theme-cream">
         <div className="container intro-editorial">
           <div className="intro-editorial__images">
-            <ParallaxImage
-              src="https://images.unsplash.com/photo-1600891964092-4316c288032e?auto=format&fit=crop&w=1100&q=85"
-              alt="Nghệ thuật chế biến trên lửa than tại L'Âme & Lửa"
-              aspectRatio="4 / 5"
-              speed={0.08}
+            <CircularText
+              text={tr(
+                '✦ BINCHOTAN 850°C • SEIT 2018 • ',
+                '✦ BINCHOTAN 850°C • EST. 2018 • ',
+                '✦ LỬA THAN 850°C • TỪ NĂM 2018 • '
+              )}
+              size={96}
+              spinDurationSec={26}
+              centerIcon={<Flame size={16} />}
+              className="intro-editorial__seal"
             />
+            <div className="intro-arch-frame">
+              <ParallaxImage
+                src="https://images.unsplash.com/photo-1600891964092-4316c288032e?auto=format&fit=crop&w=1100&q=85"
+                alt={tr('Gegrillte Spezialitäten', 'Wood-fire grilled dish', "Món nướng trên bếp lửa than tại L'Âme & Lửa")}
+                aspectRatio="4 / 4.8"
+                speed={0.07}
+              />
+            </div>
             <div className="intro-editorial__inset">
               <ParallaxImage
                 src="https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=800&q=85"
-                alt="Bếp trưởng hoàn thiện món ăn"
+                alt={tr('Küchenchef am Werk', 'Chef plating dish', 'Đầu bếp chăm chút từng món ăn')}
                 aspectRatio="1 / 1"
-                speed={0.12}
+                speed={0.11}
               />
             </div>
           </div>
 
           <div className="intro-editorial__copy">
             <SectionHeading
-              eyebrow="Chương I • Triết Lý Khởi Nguồn"
-              titleLines={[
-                'Khi Ngọn Lửa Nguyên Bản',
-                'Kể Câu Chuyện Đương Đại',
-              ]}
-              subtitle={`Tọa lạc tại trái tim Quận 1, ${store.store_name} là xưởng sáng tạo ẩm thực (Culinary Atelier) nơi kỹ thuật Fine Dining châu Âu đối thoại tinh tế cùng tâm hồn nguyên liệu Việt.`}
+              eyebrow={tr('Willkommen im Restaurant', 'About Our Restaurant', 'Giới thiệu nhà hàng')}
+              titleLines={
+                lang === 'de'
+                  ? ['Ehrlicher\u00A0Geschmack', 'aus offener Glut & frischer\u00A0Natur']
+                  : lang === 'en'
+                    ? ['Honest Flavors\u00A0Born', 'of Warm Embers & Fresh\u00A0Produce']
+                    : ['Món\u00A0Ngon Từ Ngọn Lửa\u00A0Ấm', '& Nguyên\u00A0Liệu Tươi Thuần\u00A0Việt']
+              }
+              subtitle={tr(
+                `${store.store_name} verbindet das warme Leuchten unseres offenen Holzkohlegrills mit fangfrischen Meeresfrüchten, gereiftem Fleisch und herzlicher Gastfreundschaft.`,
+                `${store.store_name} is a warm gathering place celebrating the authentic character of charcoal-grilled meats, live seafood, and heartfelt hospitality.`,
+                `Nằm ngay trung tâm Quận 1, ${store.store_name} là điểm hẹn ấm cúng cho những ai yêu thích vị ngon nguyên bản của món nướng than hồng, hải sản tươi sống và phong cách phục vụ tận tâm.`
+              )}
             />
 
-            <Reveal delayMs={220}>
+            <Reveal delayMs={200}>
               <blockquote className="chef-quote font-display">
-                “Chúng tôi không che giấu nguyên liệu dưới những lớp sốt cầu kỳ. Ánh lửa than vừa đủ để đánh thức ký ức nguyên bản nhất của biển cả và núi rừng.”
-                <footer className="font-mono">
-                  — BẾP TRƯỞNG ĐIỀU HÀNH • TRẦN MINH KHÔI
+                {tr(
+                  '„Gute Küche braucht keine gekünstelte Distanz. Die richtige Glut weckt ganz von selbst die natürliche Süße und das Aroma jedes einzelnen Stücks Fleisch, Fisch und Krauts.“',
+                  '“Great cooking never needs pretension. Properly tended embers naturally awaken the purest sweetness of every cut of meat, prawn, and fresh herb.”',
+                  '“Chúng tôi không làm món ăn trở nên cầu kỳ xa cách. Ngọn lửa than vừa đủ ấm sẽ tự đánh thức vị ngọt tự nhiên nhất của từng thớ thịt, con tôm và nhánh thảo mộc tươi.”'
+                )}
+                <footer>
+                  {tr('— Küchenchef • Trần Minh Khôi', '— Executive Chef • Trần Minh Khôi', '— Bếp trưởng điều hành • Trần Minh Khôi')}
                 </footer>
               </blockquote>
             </Reveal>
 
-            <Reveal delayMs={320}>
+            <Reveal delayMs={300}>
               <div className="intro-stats-grid">
                 <div>
-                  <span className="intro-stats-grid__num font-display">900°C</span>
-                  <span className="intro-stats-grid__label">Than trắng Binchotan Nhật Bản</span>
+                  <span className="intro-stats-grid__num font-display">
+                    <AccentText>
+                      <CountUp to={850} from={600} suffix="°C" />
+                    </AccentText>
+                  </span>
+                  <span className="intro-stats-grid__label">
+                    {tr('Weiße Binchotan-Glut für saftige Röstaromen', 'White Binchotan charcoal locking in juiciness', 'Nhiệt than trắng Binchotan giữ trọn độ mọng')}
+                  </span>
                 </div>
                 <div>
-                  <span className="intro-stats-grid__num font-display">28 Ngày</span>
-                  <span className="intro-stats-grid__label">Ủ khô thịt bò &amp; vịt chuẩn nhiệt độ</span>
+                  <span className="intro-stats-grid__num font-display">
+                    <AccentText>
+                      <CountUp to={28} suffix={tr('\u00A0Tage', '\u00A0Days', '\u00A0Ngày')} />
+                    </AccentText>
+                  </span>
+                  <span className="intro-stats-grid__label">
+                    {tr('Kontrollierte Dry-Aged-Reifung', 'Precision climate-controlled dry aging', 'Ủ khô thịt bò chuẩn nhiệt độ mát')}
+                  </span>
                 </div>
                 <div>
-                  <span className="intro-stats-grid__num font-display">400+</span>
-                  <span className="intro-stats-grid__label">Nhãn rượu vang tuyển chọn</span>
+                  <span className="intro-stats-grid__num font-display">
+                    <AccentText>
+                      <CountUp to={400} suffix="+" />
+                    </AccentText>
+                  </span>
+                  <span className="intro-stats-grid__label">
+                    {tr('Erlesene Weinetiketten & frische Tageszutaten', 'Rare wine labels & fresh morning produce', 'Nhãn vang tuyển chọn & nguyên liệu tươi sáng sớm')}
+                  </span>
                 </div>
               </div>
             </Reveal>
 
-            <Reveal delayMs={400}>
+            <Reveal delayMs={380}>
               <div style={{ marginTop: '2rem', display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                 <MagneticButton to="/about" variant="wine">
-                  <span>Khám Phá Câu Chuyện</span>
+                  <span>{tr('Unsere Geschichte', 'Read Our Story', 'Tìm hiểu câu chuyện')}</span>
                   <ArrowUpRight size={16} />
                 </MagneticButton>
                 <MagneticButton to="/menu" variant="outline">
-                  <span>Xem Toàn Bộ Thực Đơn</span>
+                  <span>{tr('Gesamte Speisekarte', 'Browse Full Menu', 'Xem toàn bộ thực đơn')}</span>
                 </MagneticButton>
               </div>
             </Reveal>
@@ -168,17 +284,29 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 3. MÓN ĂN NỔI BẬT — Interactive Editorial Lookbook (Anti-Template Layout) */}
+      {/* 3. FEATURED DISHES */}
       <section className="section">
         <div className="container">
           <div className="featured-header">
             <SectionHeading
-              eyebrow="Chương II • Tuyệt Tác Nổi Bật"
-              titleLines={['Thực Đơn Tuyển Chọn', 'Theo Mùa Bởi Bếp Trưởng']}
+              eyebrow={tr('Empfehlungen des Hauses', 'Signature Dishes', 'Thực đơn đặc sắc')}
+              titleLines={
+                lang === 'de'
+                  ? ['Beliebte\u00A0Spezialitäten', 'unserer Gäste vom\u00A0Holzkohlegrill']
+                  : lang === 'en'
+                    ? ['Most Loved\u00A0Creations', 'from Our Charcoal\u00A0Hearth']
+                    : ['Những Món\u00A0Ngon Được', 'Thực\u00A0Khách Yêu\u00A0Thích Nhất']
+              }
             />
             <Reveal>
               <MagneticButton to="/menu" variant="outline">
-                <span>Mở Thực Đơn Đầy Đủ ({products.length} món)</span>
+                <span>
+                  {tr(
+                    `Alle ${products.length} Gerichte ansehen`,
+                    `View all ${products.length} dishes`,
+                    `Xem tất cả ${products.length} món`
+                  )}
+                </span>
                 <ArrowUpRight size={16} />
               </MagneticButton>
             </Reveal>
@@ -186,72 +314,73 @@ export function HomePage() {
 
           {showcaseDishes.length > 0 && currentDish && (
             <div className="lookbook-stage">
-              {/* Pinned Visual Portrait */}
               <div className="lookbook-stage__preview">
-                <div
-                  className="lookbook-stage__frame luxury-img-wrap"
-                  onClick={() => openDishDetail(currentDish.product_id)}
-                  data-cursor="Xem món"
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') openDishDetail(currentDish.product_id);
-                  }}
-                >
-                  <img
-                    key={currentDish.product_id}
-                    src={resolveMediaUrl(currentDish.image_url)}
-                    alt={currentDish.product_name}
-                    style={{ animation: 'fadeScaleIn 0.55s var(--ease-luxury)' }}
-                  />
-                  <div className="lookbook-stage__overlay">
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <span className="badge-pill badge-pill--gold">
-                        <Flame size={12} /> {currentDish.category_name}
-                      </span>
-                      {currentDish.happy_hour_percent ? (
-                        <span className="badge-pill badge-pill--wine">
-                          -{currentDish.happy_hour_percent}% Giờ vàng
+                <TiltedCard maxTiltDeg={6} scaleOnHover={1.015}>
+                  <div
+                    className="lookbook-stage__frame luxury-img-wrap"
+                    onClick={() => openDishDetail(currentDish.product_id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') openDishDetail(currentDish.product_id);
+                    }}
+                  >
+                    <img
+                      key={currentDish.product_id}
+                      src={resolveMediaUrl(currentDish.image_url)}
+                      alt={td(currentDish.product_name)}
+                      style={{ animation: 'fadeScaleIn 0.45s var(--ease-luxury)' }}
+                    />
+                    <div className="lookbook-stage__overlay">
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <span className="badge-pill badge-pill--gold">
+                          <Flame size={12} /> <ShinyText>{td(currentDish.category_name)}</ShinyText>
                         </span>
-                      ) : null}
-                    </div>
-                    <p className="lookbook-stage__desc">{currentDish.description}</p>
-                    <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.9rem' }}>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleQuickAdd(currentDish);
-                        }}
-                        disabled={currentDish.stock_quantity <= 0}
-                        className="btn-luxury btn-luxury--gold"
-                        style={{ padding: '0.65rem 1.25rem', fontSize: '0.76rem' }}
-                      >
-                        <Plus size={14} />
-                        {currentDish.stock_quantity > 0 ? 'Thêm vào khay' : 'Hết hàng'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openDishDetail(currentDish.product_id);
-                        }}
-                        className="btn-luxury btn-luxury--outline"
-                        style={{ padding: '0.65rem 1.15rem', fontSize: '0.76rem' }}
-                      >
-                        Chi tiết khẩu vị
-                      </button>
+                        {currentDish.happy_hour_percent ? (
+                          <span className="badge-pill badge-pill--wine">
+                            -{currentDish.happy_hour_percent}%
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="lookbook-stage__desc">{td(currentDish.description)}</p>
+                      <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.95rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleQuickAdd(currentDish);
+                          }}
+                          disabled={currentDish.stock_quantity <= 0}
+                          className="btn-luxury btn-luxury--gold"
+                          style={{ padding: '0.66rem 1.25rem', fontSize: '0.82rem' }}
+                        >
+                          <Plus size={15} />
+                          {currentDish.stock_quantity > 0
+                            ? tr('Zur Auswahl hinzufügen', 'Add to Order', 'Thêm vào giỏ món')
+                            : tr('Derzeit ausverkauft', 'Sold Out', 'Tạm hết món')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDishDetail(currentDish.product_id);
+                          }}
+                          className="btn-luxury btn-luxury--outline"
+                          style={{ padding: '0.66rem 1.15rem', fontSize: '0.82rem' }}
+                        >
+                          {tr('Details ansehen', 'Dish Details', 'Xem chi tiết món')}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                </TiltedCard>
               </div>
 
-              {/* Interactive Numbered Ledger */}
               <div className="lookbook-ledger">
                 {showcaseDishes.map((dish, idx) => {
                   const isActive = idx === activeDishIdx;
                   return (
-                    <Reveal key={dish.product_id} delayMs={idx * 65}>
+                    <Reveal key={dish.product_id} delayMs={idx * 60}>
                       <div
                         className={`lookbook-row ${isActive ? 'is-active' : ''}`}
                         onMouseEnter={() => setActiveDishIdx(idx)}
@@ -262,29 +391,35 @@ export function HomePage() {
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') openDishDetail(dish.product_id);
                         }}
-                        data-cursor="Chi tiết"
+                        data-cursor={tr('Details', 'Details', 'Chi tiết')}
                       >
                         <span className="lookbook-row__num font-mono">
                           0{idx + 1}
                         </span>
+                        <img
+                          src={resolveMediaUrl(dish.image_url)}
+                          alt=""
+                          className="lookbook-row__thumb"
+                          loading="lazy"
+                        />
                         <div className="lookbook-row__main">
                           <div className="lookbook-row__title-line">
-                            <h3 className="font-display">{dish.product_name}</h3>
+                            <h3 className="font-display">{td(dish.product_name)}</h3>
                             <span className="lookbook-row__price font-mono">
                               {formatCurrency(dish.price)}
                             </span>
                           </div>
                           <div className="lookbook-row__sub">
-                            <span>{dish.dietary_tags || dish.category_name}</span>
+                            <span>{td(dish.category_name)}</span>
                             <button
                               type="button"
-                              className="lookbook-row__quick-add font-mono"
+                              className="lookbook-row__quick-add"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleQuickAdd(dish);
                               }}
                             >
-                              + CHỌN MÓN
+                              {tr('+ Wählen', '+ Add', '+ Chọn món')}
                             </button>
                           </div>
                         </div>
@@ -298,27 +433,37 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. CÂU CHUYỆN THƯƠNG HIỆU — Sticky 3-Act Storytelling */}
+      {/* 4. CULINARY CRAFT */}
       <section className="section theme-dark-elevated" style={{ borderBlock: '1px solid var(--border-subtle)' }}>
         <div className="container story-scroll-grid">
           <div className="story-scroll-grid__sticky">
             <SectionHeading
-              eyebrow="Chương III • Di Sản Chế Tác"
-              titleLines={['Ba Tầng Chiều Sâu', 'Làm Nên L’Âme & Lửa']}
-              subtitle="Mỗi bữa tối là một nghi thức được chuẩn bị suốt 48 giờ trước khi ngọn lửa đầu tiên bừng sáng."
+              eyebrow={tr('Handwerk am Feuer', 'Our Hearth Craft', 'Bí quyết bếp lửa')}
+              titleLines={
+                lang === 'de'
+                  ? ['Sorgfalt in jedem\u00A0Detail', 'für einen genussvollen\u00A0Abend']
+                  : lang === 'en'
+                    ? ['Thoughtful Culinary\u00A0Care', 'Behind Every Evening\u00A0Table']
+                    : ['Sự Chỉn\u00A0Chu Trong', 'Từng Bữa\u00A0Tối Tại Nhà\u00A0Hàng']
+              }
+              subtitle={tr(
+                'Vom frischen Fang am frühen Morgen über die perfekte Gluttemperatur bis hin zur herzlichen Empfehlung am Tisch.',
+                'From selecting fresh catch at dawn and tending the charcoal glow to attentive wine guidance at your table.',
+                'Từ khâu chọn cá tươi đầu ngày, canh chuẩn độ hồng của bếp than đến lời hỏi thăm ân cần tại bàn ăn.'
+              )}
             />
             <div style={{ marginTop: '2rem' }}>
               <MagneticButton to="/reservation" variant="gold">
-                <span>Trải Nghiệm Tối Nay</span>
+                <span>{tr('Tisch für heute Abend buchen', 'Book a Table for Tonight', 'Đặt bàn cho tối nay')}</span>
                 <ArrowUpRight size={16} />
               </MagneticButton>
             </div>
           </div>
 
           <div className="story-scroll-grid__acts">
-            {BRAND_STORY_ACTS.map((act, idx) => (
+            {brandStoryActs.map((act, idx) => (
               <Reveal key={act.num} delayMs={idx * 90}>
-                <article className="story-act-card">
+                <SpotlightCard as="article" className="story-act-card">
                   <div className="story-act-card__media">
                     <ParallaxImage
                       src={act.image}
@@ -329,30 +474,40 @@ export function HomePage() {
                     <span className="story-act-card__num font-display">{act.num}</span>
                   </div>
                   <div className="story-act-card__body">
-                    <span className="font-mono" style={{ fontSize: '0.72rem', letterSpacing: '0.2em', color: 'var(--gold-400)' }}>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--gold-300)' }}>
                       {act.tag}
                     </span>
-                    <h3 className="font-display" style={{ fontSize: '1.85rem', marginTop: '0.45rem' }}>
+                    <h3 className="font-display" style={{ fontSize: '1.68rem', marginTop: '0.45rem' }}>
                       {act.title}
                     </h3>
                     <p style={{ marginTop: '0.7rem', color: 'var(--text-secondary)', lineHeight: 1.75 }}>
                       {act.body}
                     </p>
                   </div>
-                </article>
+                </SpotlightCard>
               </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 5. KHÔNG GIAN NHÀ HÀNG — Cream Architectural Gallery Synced with DB Areas */}
+      {/* 5. DINING SPACES */}
       <section className="section theme-cream">
         <div className="container">
           <SectionHeading
-            eyebrow="Chương IV • Không Gian Kiến Trúc"
-            titleLines={['Ba Sắc Thái Không Gian', 'Cho Mọi Khoảnh Khắc Đáng Nhớ']}
-            subtitle="Chọn không gian phù hợp nhất cho buổi hẹn hò lãng mạn, buổi tối bên quầy bếp lửa mở hay tiệc riêng tư đẳng cấp."
+            eyebrow={tr('Ambiente & Bereiche', 'Dining Spaces', 'Không gian dùng bữa')}
+            titleLines={
+              lang === 'de'
+                ? ['Der passende\u00A0Rahmen', 'für jeden besonderen\u00A0Anlass']
+                : lang === 'en'
+                  ? ['An Inviting\u00A0Setting', 'for Every Memorable\u00A0Gathering']
+                  : ['Góc\u00A0Bàn Phù\u00A0Hợp Cho', 'Mọi Dịp Gặp\u00A0Gỡ Đáng\u00A0Nhớ']
+            }
+            subtitle={tr(
+              'Ob romantisches Dinner zu zweit, geselliger Abend im begrünten Innenhof oder diskrete Weinlounge für Geschäftspartner.',
+              'Whether an intimate dinner for two, a breezy garden gathering, or a private wine salon for business hosts.',
+              'Dù là bữa tối hẹn hò hai người, sum họp gia đình ngoài sân vườn thoáng mát hay phòng riêng tiếp khách, chúng tôi đều có vị trí đẹp dành cho bạn.'
+            )}
           />
 
           <div className="spaces-asymmetric-grid">
@@ -362,45 +517,64 @@ export function HomePage() {
                 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=1200&q=85',
                 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=85',
               ];
+              const availCount = Number(area.available_count ?? area.table_count ?? 2);
               return (
                 <Reveal
                   key={area.area_id}
                   delayMs={idx * 110}
-                  className={`space-card space-card--${idx}`}
+                  className={idx === 0 ? 'space-card-col--0' : 'space-card-col'}
                 >
-                  <div className="space-card__img">
-                    <ParallaxImage
-                      src={area.image_url || fallbackImages[idx % fallbackImages.length]}
-                      alt={area.area_name}
-                      aspectRatio={idx === 0 ? '16 / 10' : '4 / 3'}
-                      speed={0.07}
-                      cursorLabel="Đặt khu này"
-                    />
-                  </div>
-                  <div className="space-card__info">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <span className="font-mono" style={{ fontSize: '0.72rem', letterSpacing: '0.15em', color: 'var(--wine-500)', textTransform: 'uppercase' }}>
-                        {area.ambiance_tag || `Sức chứa tối đa ${area.max_capacity || 6} khách / bàn`}
-                      </span>
-                      <span className="font-mono" style={{ fontSize: '0.73rem', color: 'var(--text-cream-muted)' }}>
-                        <Users size={13} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-                        {Number(area.available_count ?? area.table_count ?? 2)} bàn sẵn sàng
-                      </span>
-                    </div>
-                    <h3 className="font-display" style={{ fontSize: '1.85rem', marginTop: '0.4rem' }}>
-                      {area.area_name}
-                    </h3>
-                    <p style={{ fontSize: '0.92rem', color: 'var(--text-cream-secondary)', marginTop: '0.45rem', lineHeight: 1.65 }}>
-                      {area.description ||
-                        'Không gian bài trí tinh tế với ánh sáng ấm áp, đảm bảo sự riêng tư và thoải mái tối đa cho thực khách.'}
-                    </p>
-                    <Link
-                      to={`/reservation?area=${area.area_id}`}
-                      className="space-card__cta font-mono"
-                    >
-                      ĐẶT BÀN KHU VỰC NÀY <ArrowUpRight size={15} />
+                  <SpotlightCard className={`space-card ${idx === 0 ? 'space-card--0' : ''}`}>
+                    <Link to={`/reservation?area=${area.area_id}`} className="space-card__img" style={{ display: 'block' }}>
+                      <ParallaxImage
+                        src={area.image_url || fallbackImages[idx % fallbackImages.length]}
+                        alt={td(area.area_name)}
+                        aspectRatio={idx === 0 ? '16 / 10' : '4 / 3'}
+                        speed={0.07}
+                        cursorLabel={tr('Bereich wählen', 'Book area', 'Đặt khu này')}
+                      />
                     </Link>
-                  </div>
+                    <div className="space-card__info">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--wine-500)', textTransform: 'uppercase' }}>
+                          {area.ambiance_tag
+                            ? td(area.ambiance_tag)
+                            : tr(
+                                `Für Tische bis ${area.max_capacity || 6} Gäste`,
+                                `Ideal up to ${area.max_capacity || 6} guests`,
+                                `Phù hợp bàn đến ${area.max_capacity || 6} khách`
+                              )}
+                        </span>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-cream-muted)' }}>
+                          <Users size={13} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
+                          {tr(
+                            `Noch ${availCount} Tische frei`,
+                            `${availCount} tables free`,
+                            `Còn ${availCount} bàn trống`
+                          )}
+                        </span>
+                      </div>
+                      <h3 className="font-display" style={{ fontSize: '1.72rem', marginTop: '0.45rem' }}>
+                        {td(area.area_name)}
+                      </h3>
+                      <p style={{ fontSize: '0.94rem', color: 'var(--text-cream-secondary)', marginTop: '0.5rem', lineHeight: 1.68 }}>
+                        {area.description
+                          ? td(area.description)
+                          : tr(
+                              'Warm gestalteter Bereich mit großzügigem Tischabstand für entspannte Gespräche.',
+                              'Warmly appointed dining space with generous table spacing for unhurried conversation.',
+                              'Không gian bài trí ấm áp, khoảng cách bàn thoáng đãng giúp cuộc trò chuyện thêm trọn vẹn và riêng tư.'
+                            )}
+                      </p>
+                      <Link
+                        to={`/reservation?area=${area.area_id}`}
+                        className="space-card__cta"
+                      >
+                        {tr('Diesen Bereich reservieren', 'Reserve in this area', 'Chọn đặt bàn tại khu vực này')}{' '}
+                        <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
+                  </SpotlightCard>
                 </Reveal>
               );
             })}
@@ -408,160 +582,147 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. ĐÁNH GIÁ KHÁCH HÀNG — Nocturne Quote Stage */}
-      {reviews.length > 0 && (
-        <section className="section">
-          <div className="container container--narrow" style={{ textAlign: 'center' }}>
-            <Reveal>
-              <span className="eyebrow" style={{ justifyContent: 'center' }}>
-                Chương V • Dư Vị Thực Khách
-              </span>
-            </Reveal>
-
-            <div className="review-stage">
-              <Quote
-                size={44}
-                color="var(--gold-400)"
-                style={{ marginInline: 'auto', opacity: 0.35, marginBottom: '1.2rem' }}
-              />
-              <div style={{ display: 'inline-flex', gap: '0.3rem', marginBottom: '1.25rem' }}>
-                {Array.from({ length: reviews[activeReviewIdx]?.rating || 5 }).map((_, i) => (
-                  <Star key={i} size={16} fill="var(--gold-400)" color="var(--gold-400)" />
-                ))}
-              </div>
-
-              <blockquote
-                key={reviews[activeReviewIdx]?.review_id}
-                className="font-display review-stage__quote"
-              >
-                “{reviews[activeReviewIdx]?.content}”
-              </blockquote>
-
-              <div style={{ marginTop: '1.6rem' }}>
-                <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--gold-200)' }}>
-                  {reviews[activeReviewIdx]?.author_name}
-                </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  {reviews[activeReviewIdx]?.author_title}
-                  {reviews[activeReviewIdx]?.dish_name
-                    ? ` • Món yêu thích: ${reviews[activeReviewIdx]?.dish_name}`
-                    : ''}
-                </div>
-              </div>
-
-              <div className="review-stage__tabs">
-                {reviews.map((rev, idx) => (
-                  <button
-                    key={rev.review_id}
-                    type="button"
-                    onClick={() => setActiveReviewIdx(idx)}
-                    className={`review-tab ${idx === activeReviewIdx ? 'is-active' : ''}`}
-                  >
-                    <span className="font-mono">0{idx + 1}</span>
-                    <span>{rev.author_name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 7. ƯU ĐÃI & SỰ KIỆN — Bordeaux & Brass Curated Events + Live Coupons */}
+      {/* 6. OFFERS & EVENTS */}
       <section
         className="section"
         style={{
-          background:
-            'radial-gradient(circle at 15% 20%, rgba(122, 26, 40, 0.28), transparent 55%), var(--bg-obsidian-soft)',
+          position: 'relative',
+          overflow: 'hidden',
+          background: 'var(--bg-obsidian-soft)',
           borderTop: '1px solid var(--gold-border)',
         }}
       >
-        <div className="container">
+        <SoftAurora intensity={0.48} />
+        <div className="container" style={{ position: 'relative', zIndex: 2 }}>
           <SectionHeading
-            eyebrow="Chương VI • Đặc Quyền & Sự Kiện"
-            titleLines={['Đêm Tiệc Giới Hạn', '& Ưu Đãi Dành Riêng Quý Khách']}
+            eyebrow={tr('Angebote & Veranstaltungen', 'Events & Privileges', 'Ưu đãi & Sự kiện')}
+            titleLines={
+              lang === 'de'
+                ? ['Kulinarische Themenabende', '& aktuelle\u00A0Gastvorteile']
+                : lang === 'en'
+                  ? ['Seasonal Culinary\u00A0Evenings', '& Exclusive Guest\u00A0Privileges']
+                  : ['Đêm\u00A0Tiệc Theo Chủ\u00A0Đề', '& Quà\u00A0Tặng Ưu\u00A0Đãi Đang\u00A0Mở']
+            }
           />
 
           <div className="events-grid">
             {events.map((ev, idx) => (
               <Reveal key={ev.event_id} delayMs={idx * 90}>
-                <article className="event-card">
+                <SpotlightCard as="article" className="event-card">
                   <div className="event-card__img luxury-img-wrap">
-                    <img src={resolveMediaUrl(ev.image_url)} alt={ev.title} />
+                    <img src={resolveMediaUrl(ev.image_url)} alt={td(ev.title)} />
                     {ev.badge_label && (
                       <span className="event-card__badge badge-pill badge-pill--wine">
-                        <Sparkles size={12} /> {ev.badge_label}
+                        <Sparkles size={12} /> <span>{td(ev.badge_label)}</span>
                       </span>
                     )}
                   </div>
                   <div className="event-card__body">
                     {ev.event_date_label && (
-                      <div className="font-mono" style={{ fontSize: '0.73rem', color: 'var(--gold-400)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <Calendar size={13} /> {ev.event_date_label}
+                      <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gold-300)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <Calendar size={14} /> {td(ev.event_date_label)}
                       </div>
                     )}
-                    <h3 className="font-display" style={{ fontSize: '1.55rem', marginTop: '0.5rem', lineHeight: 1.2 }}>
-                      {ev.title}
+                    <h3 className="font-display" style={{ fontSize: '1.48rem', marginTop: '0.5rem', lineHeight: 1.25 }}>
+                      {td(ev.title)}
                     </h3>
-                    <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: '0.6rem', lineHeight: 1.65, flex: 1 }}>
-                      {ev.description || ev.subtitle}
+                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: '0.6rem', lineHeight: 1.65, flex: 1 }}>
+                      {td(ev.description || ev.subtitle)}
                     </p>
                     <Link
                       to={ev.cta_link || '/reservation'}
-                      className="event-card__link font-mono"
+                      className="event-card__link"
                     >
-                      {ev.cta_text || 'ĐẶT BÀN THAM DỰ'} <ArrowUpRight size={15} />
+                      {ev.cta_text ? td(ev.cta_text) : tr('Jetzt reservieren', 'Reserve Now', 'Đặt bàn tham dự')}{' '}
+                      <ArrowUpRight size={15} />
                     </Link>
                   </div>
-                </article>
+                </SpotlightCard>
               </Reveal>
             ))}
           </div>
 
-          {/* Live Coupons Strip from MySQL */}
+          {/* Live Coupons Strip */}
           {coupons.length > 0 && (
-            <Reveal delayMs={200}>
-              <div className="coupons-banner">
-                <div>
-                  <span className="font-mono" style={{ fontSize: '0.72rem', letterSpacing: '0.18em', color: 'var(--gold-300)' }}>
-                    MÃ ƯU ĐÃI TRỰC TUYẾN ĐANG MỞ
-                  </span>
-                  <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                    Chạm để lưu mã giảm giá tự động vào Khay chọn món của Quý khách:
-                  </p>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
-                  {coupons.map((c) => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      onClick={() => {
-                        handleApplyCoupon(c.code);
-                        openCart();
-                      }}
-                      className="coupon-ticket font-mono"
-                    >
-                      <span>
-                        <strong>{c.code}</strong> •{' '}
-                        {c.discount_type === 'PERCENT'
-                          ? `Giảm ${c.discount_value}%`
-                          : `Giảm ${formatCurrency(c.discount_value)}`}
-                      </span>
-                      {copiedCode === c.code ? <Check size={14} /> : <Copy size={14} />}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <Reveal delayMs={120}>
+              <StarBorder block radius="22px" speedSec={7.5} className="coupons-star-wrap">
+                <SpotlightCard className="coupons-banner" style={{ marginTop: 0, border: 'none' }}>
+                  <div>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 700, letterSpacing: '0.14em', color: 'var(--gold-300)', textTransform: 'uppercase' }}>
+                      <ShinyText>{tr('Exklusive Gutscheine für unsere Gäste', 'Guest Promo Vouchers', 'Mã giảm giá dành tặng thực khách')}</ShinyText>
+                    </span>
+                    <p style={{ fontSize: '0.94rem', color: 'var(--text-secondary)', marginTop: '0.3rem' }}>
+                      {tr(
+                        'Tippen Sie auf einen Gutscheincode, um ihn direkt auf Ihre Bestellung anzuwenden:',
+                        'Tap a voucher below to apply it directly to your order:',
+                        'Chạm vào mã bên cạnh để áp dụng trực tiếp cho đơn gọi món của bạn:'
+                      )}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    {coupons.map((c) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() => {
+                          handleApplyCoupon(c.code);
+                          openCart();
+                        }}
+                        className="coupon-ticket font-mono"
+                      >
+                        <span>
+                          <strong>{c.code}</strong> •{' '}
+                          {c.discount_type === 'PERCENT'
+                            ? `-${c.discount_value}%`
+                            : `-${formatCurrency(c.discount_value)}`}
+                        </span>
+                        {copiedCode === c.code ? <Check size={14} /> : <Copy size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                </SpotlightCard>
+              </StarBorder>
             </Reveal>
           )}
         </div>
       </section>
 
       <style>{`
+        /* Calm Hearth Highlights Bar */
+        .hearth-highlights-bar {
+          padding-block: 0.95rem;
+          background: linear-gradient(90deg, #21150f 0%, #2e1c13 50%, #21150f 100%);
+          border-block: 1px solid var(--gold-border);
+        }
+        .hearth-highlights-bar__inner {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.85rem 1.75rem;
+        }
+        .hearth-marquee__item {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.6rem;
+          font-size: 0.84rem;
+          font-weight: 600;
+          letter-spacing: 0.04em;
+          color: var(--gold-200);
+          white-space: nowrap;
+        }
+        .hearth-marquee__item svg {
+          color: var(--wine-400);
+        }
+        @keyframes hearthTicker {
+          from { transform: translate3d(0, 0, 0); }
+          to { transform: translate3d(-50%, 0, 0); }
+        }
+
         .intro-editorial {
           display: grid;
           grid-template-columns: 0.95fr 1.05fr;
-          gap: clamp(2.5rem, 6vw, 5.5rem);
+          gap: clamp(2.5rem, 6vw, 5.25rem);
           align-items: center;
         }
         .intro-editorial__images {
@@ -569,30 +730,68 @@ export function HomePage() {
           padding-bottom: 3rem;
           padding-right: 2.5rem;
         }
+        .intro-editorial__seal {
+          position: absolute;
+          top: -22px;
+          left: -18px;
+          z-index: 4;
+        }
+        .lookbook-row__thumb {
+          width: 48px;
+          height: 48px;
+          border-radius: 12px;
+          object-fit: cover;
+          border: 1px solid var(--gold-border-strong);
+          transition: transform 0.35s var(--ease-luxury);
+        }
+        .lookbook-row:hover .lookbook-row__thumb,
+        .lookbook-row.is-active .lookbook-row__thumb {
+          transform: scale(1.08);
+        }
+        .coupons-star-wrap {
+          margin-top: 2.75rem;
+        }
+        .space-card-col {
+          grid-column: span 6;
+        }
+        .space-card-col--0 {
+          grid-column: span 12;
+        }
+        .intro-arch-frame {
+          border-radius: 180px 180px 22px 22px;
+          overflow: hidden;
+          border: 1px solid rgba(179, 60, 38, 0.22);
+          box-shadow: var(--shadow-cream);
+        }
         .intro-editorial__inset {
           position: absolute;
           right: 0;
           bottom: 0;
           width: 46%;
           border: 6px solid var(--bg-cream);
-          border-radius: var(--radius-md);
+          border-radius: 20px;
+          overflow: hidden;
           box-shadow: var(--shadow-cream);
         }
         .chef-quote {
           margin-top: 1.75rem;
-          padding: 1.35rem 1.5rem;
-          border-left: 2px solid var(--wine-500);
-          background: rgba(24, 19, 17, 0.035);
-          font-size: 1.32rem;
+          padding: 1.35rem 1.55rem;
+          border-left: 3px solid var(--wine-500);
+          border-radius: 0 var(--radius-md) var(--radius-md) 0;
+          background: rgba(179, 60, 38, 0.055);
+          font-size: 1.18rem;
+          font-weight: 500;
           font-style: italic;
-          line-height: 1.45;
+          line-height: 1.58;
           color: var(--text-cream-primary);
         }
         .chef-quote footer {
           margin-top: 0.75rem;
-          font-size: 0.7rem;
+          font-family: var(--font-sans);
+          font-size: 0.78rem;
+          font-weight: 700;
           font-style: normal;
-          letter-spacing: 0.16em;
+          letter-spacing: 0.06em;
           color: var(--wine-500);
         }
         .intro-stats-grid {
@@ -605,15 +804,16 @@ export function HomePage() {
         }
         .intro-stats-grid__num {
           display: block;
-          font-size: 2rem;
-          font-weight: 600;
+          font-size: 1.65rem;
+          font-weight: 700;
           color: var(--wine-500);
         }
         .intro-stats-grid__label {
           display: block;
-          font-size: 0.8rem;
-          color: var(--text-cream-muted);
-          margin-top: 0.2rem;
+          font-size: 0.82rem;
+          color: var(--text-cream-secondary);
+          margin-top: 0.25rem;
+          line-height: 1.45;
         }
 
         /* Featured Lookbook */
@@ -623,7 +823,7 @@ export function HomePage() {
           align-items: flex-end;
           justify-content: space-between;
           gap: 1.5rem;
-          margin-bottom: 3rem;
+          margin-bottom: 2.75rem;
         }
         .lookbook-stage {
           display: grid;
@@ -637,9 +837,9 @@ export function HomePage() {
         }
         .lookbook-stage__frame {
           position: relative;
-          aspect-ratio: 4 / 4.6;
+          aspect-ratio: 4 / 4.5;
           border-radius: var(--radius-lg);
-          border: 1px solid var(--gold-border);
+          border: 1px solid var(--gold-border-strong);
           box-shadow: var(--shadow-luxury);
           cursor: pointer;
         }
@@ -647,17 +847,18 @@ export function HomePage() {
           position: absolute;
           inset: auto 0 0 0;
           padding: 1.6rem;
-          background: linear-gradient(180deg, transparent 0%, rgba(10, 8, 7, 0.92) 45%, rgba(10, 8, 7, 0.98) 100%);
+          background: linear-gradient(180deg, transparent 0%, rgba(20, 14, 11, 0.9) 42%, rgba(20, 14, 11, 0.98) 100%);
         }
         .lookbook-stage__desc {
           margin-top: 0.7rem;
-          font-size: 0.88rem;
+          font-size: 0.9rem;
           color: var(--text-secondary);
-          line-height: 1.6;
-          display: -webkit-box;
-          -webkit-line-clamp: 3;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
+          line-height: 1.62;
+          max-height: 8.8rem;
+          overflow-y: auto;
+          padding-right: 0.25rem;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(227, 162, 74, 0.45) transparent;
         }
         @keyframes fadeScaleIn {
           from { opacity: 0.35; transform: scale(1.05); }
@@ -669,21 +870,22 @@ export function HomePage() {
         .lookbook-row {
           display: flex;
           align-items: flex-start;
-          gap: 1.2rem;
-          padding: 1.35rem 0.9rem;
+          gap: 1.15rem;
+          padding: 1.3rem 1rem;
           border-bottom: 1px solid var(--border-subtle);
+          border-radius: var(--radius-sm);
           cursor: pointer;
-          transition: background-color 0.3s ease, padding-left 0.35s var(--ease-luxury);
+          transition: background-color 0.28s ease, padding-left 0.32s var(--ease-luxury);
         }
         .lookbook-row:hover,
         .lookbook-row.is-active {
-          background: rgba(200, 164, 107, 0.07);
+          background: linear-gradient(90deg, rgba(227, 162, 74, 0.12), rgba(212, 85, 59, 0.05));
           padding-left: 1.35rem;
         }
         .lookbook-row__num {
-          font-size: 0.78rem;
+          font-size: 0.82rem;
           color: var(--gold-400);
-          margin-top: 0.35rem;
+          margin-top: 0.32rem;
         }
         .lookbook-row__main {
           flex: 1;
@@ -696,38 +898,40 @@ export function HomePage() {
           gap: 1rem;
         }
         .lookbook-row__title-line h3 {
-          font-size: 1.48rem;
-          line-height: 1.22;
+          font-size: 1.32rem;
+          line-height: 1.28;
           color: var(--text-primary);
         }
         .lookbook-row.is-active .lookbook-row__title-line h3 {
           color: var(--gold-200);
         }
         .lookbook-row__price {
-          font-size: 0.95rem;
+          font-size: 0.98rem;
           color: var(--gold-300);
           white-space: nowrap;
         }
         .lookbook-row__sub {
-          margin-top: 0.45rem;
+          margin-top: 0.48rem;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 1rem;
-          font-size: 0.8rem;
+          font-size: 0.82rem;
           color: var(--text-muted);
         }
         .lookbook-row__quick-add {
-          font-size: 0.72rem;
-          letter-spacing: 0.12em;
-          color: var(--gold-300);
-          padding: 0.25rem 0.6rem;
+          font-size: 0.76rem;
+          font-weight: 600;
+          color: var(--gold-200);
+          padding: 0.3rem 0.78rem;
           border-radius: 99px;
-          border: 1px solid var(--gold-border);
+          background: rgba(227, 162, 74, 0.1);
+          border: 1px solid var(--gold-border-strong);
+          transition: all 0.22s ease;
         }
         .lookbook-row__quick-add:hover {
           background: var(--gold-400);
-          color: #120e0c;
+          color: #1a110c;
         }
 
         /* Brand Story Sticky Grid */
@@ -744,12 +948,13 @@ export function HomePage() {
         .story-scroll-grid__acts {
           display: flex;
           flex-direction: column;
-          gap: 2.75rem;
+          gap: 2.5rem;
         }
         .story-act-card {
           border-radius: var(--radius-lg);
-          background: var(--bg-obsidian-card);
-          border: 1px solid var(--border-subtle);
+          background: linear-gradient(165deg, var(--bg-obsidian-elevated) 0%, var(--bg-obsidian-card) 100%);
+          border: 1px solid var(--gold-border);
+          box-shadow: var(--shadow-card);
           overflow: hidden;
         }
         .story-act-card__media {
@@ -759,10 +964,10 @@ export function HomePage() {
           position: absolute;
           right: 1.25rem;
           bottom: 0.75rem;
-          font-size: 3.4rem;
+          font-size: 3.2rem;
           line-height: 1;
-          color: rgba(246, 241, 233, 0.85);
-          text-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
+          color: rgba(252, 247, 240, 0.9);
+          text-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
         }
         .story-act-card__body {
           padding: 1.6rem 1.8rem 1.85rem;
@@ -770,7 +975,7 @@ export function HomePage() {
 
         /* Spaces Asymmetric Grid */
         .spaces-asymmetric-grid {
-          margin-top: 3rem;
+          margin-top: 2.75rem;
           display: grid;
           grid-template-columns: repeat(12, 1fr);
           gap: 1.75rem;
@@ -782,6 +987,10 @@ export function HomePage() {
           border-radius: var(--radius-lg);
           overflow: hidden;
           box-shadow: var(--shadow-cream);
+          transition: transform 0.35s var(--ease-luxury);
+        }
+        .space-card:hover {
+          transform: translateY(-4px);
         }
         .space-card--0 {
           grid-column: span 12;
@@ -793,37 +1002,39 @@ export function HomePage() {
           padding: 1.75rem 2rem;
         }
         .space-card__cta {
-          margin-top: 1.25rem;
+          margin-top: 1.2rem;
           display: inline-flex;
           align-items: center;
           gap: 0.4rem;
-          font-size: 0.76rem;
-          font-weight: 600;
-          letter-spacing: 0.14em;
+          font-size: 0.84rem;
+          font-weight: 700;
           color: var(--wine-500);
-          border-bottom: 1px solid var(--wine-500);
+          border-bottom: 1.5px solid rgba(179, 60, 38, 0.35);
           padding-bottom: 3px;
         }
+        .space-card__cta:hover {
+          border-bottom-color: var(--wine-500);
+        }
 
-        /* Reviews Stage */
+        /* Customer Reviews */
         .review-stage {
           margin-top: 2rem;
-          padding: clamp(2rem, 4vw, 3.5rem);
+          padding: clamp(2rem, 5vw, 3.5rem);
           border-radius: var(--radius-lg);
-          background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(200,164,107,0.04));
+          background: linear-gradient(165deg, rgba(44, 31, 24, 0.82) 0%, rgba(28, 20, 15, 0.92) 100%);
           border: 1px solid var(--gold-border);
+          box-shadow: var(--shadow-card);
         }
         .review-stage__quote {
-          font-size: clamp(1.45rem, 2.5vw, 2.2rem);
+          font-size: clamp(1.32rem, 2.3vw, 1.95rem);
+          font-weight: 500;
           font-style: italic;
-          line-height: 1.45;
+          line-height: 1.48;
           color: var(--text-primary);
-          animation: fadeIn 0.45s ease;
+          animation: fadeScaleIn 0.45s ease;
         }
         .review-stage__tabs {
-          margin-top: 2.2rem;
-          padding-top: 1.4rem;
-          border-top: 1px solid var(--border-subtle);
+          margin-top: 2.1rem;
           display: flex;
           flex-wrap: wrap;
           justify-content: center;
@@ -833,43 +1044,45 @@ export function HomePage() {
           display: inline-flex;
           align-items: center;
           gap: 0.45rem;
-          padding: 0.48rem 0.9rem;
+          padding: 0.5rem 1rem;
           border-radius: 99px;
-          font-size: 0.78rem;
-          border: 1px solid var(--border-subtle);
-          color: var(--text-muted);
+          font-size: 0.82rem;
+          border: 1px solid var(--border-strong);
+          color: var(--text-secondary);
+          background: rgba(255, 255, 255, 0.03);
           transition: all 0.25s ease;
         }
         .review-tab.is-active {
-          border-color: var(--gold-400);
-          background: rgba(200, 164, 107, 0.15);
+          border-color: var(--gold-300);
+          background: rgba(227, 162, 74, 0.18);
           color: var(--gold-200);
+          font-weight: 600;
         }
 
-        /* Events Grid */
+        /* Events & Coupons */
         .events-grid {
           margin-top: 2.75rem;
           display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 1.5rem;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+          gap: 1.75rem;
         }
         .event-card {
           height: 100%;
           display: flex;
           flex-direction: column;
-          border-radius: var(--radius-md);
-          background: var(--bg-obsidian-card);
-          border: 1px solid var(--border-subtle);
+          border-radius: var(--radius-lg);
+          background: linear-gradient(165deg, var(--bg-obsidian-elevated) 0%, var(--bg-obsidian-card) 100%);
+          border: 1px solid var(--gold-border);
+          box-shadow: var(--shadow-card);
           overflow: hidden;
-          transition: transform 0.4s var(--ease-luxury), border-color 0.35s ease;
+          transition: transform 0.35s var(--ease-luxury), border-color 0.3s ease;
         }
         .event-card:hover {
-          transform: translate3d(0, -6px, 0);
-          border-color: var(--gold-border-strong);
+          transform: translateY(-5px);
+          border-color: var(--gold-300);
         }
         .event-card__img {
           aspect-ratio: 16 / 10;
-          position: relative;
         }
         .event-card__badge {
           position: absolute;
@@ -877,7 +1090,7 @@ export function HomePage() {
           left: 0.85rem;
         }
         .event-card__body {
-          padding: 1.4rem;
+          padding: 1.5rem 1.65rem 1.7rem;
           flex: 1;
           display: flex;
           flex-direction: column;
@@ -887,39 +1100,38 @@ export function HomePage() {
           display: inline-flex;
           align-items: center;
           gap: 0.4rem;
-          font-size: 0.75rem;
-          letter-spacing: 0.14em;
+          font-size: 0.84rem;
+          font-weight: 700;
           color: var(--gold-300);
-          text-transform: uppercase;
         }
-
         .coupons-banner {
-          margin-top: 2.5rem;
-          padding: 1.5rem 1.85rem;
-          border-radius: var(--radius-md);
-          background: rgba(200, 164, 107, 0.08);
+          margin-top: 2.75rem;
+          padding: 1.65rem 2rem;
+          border-radius: var(--radius-lg);
+          background: linear-gradient(135deg, rgba(227, 162, 74, 0.14), rgba(212, 85, 59, 0.14));
           border: 1px dashed var(--gold-border-strong);
           display: flex;
           flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
-          gap: 1.25rem;
+          gap: 1.5rem;
         }
         .coupon-ticket {
           display: inline-flex;
           align-items: center;
-          gap: 0.65rem;
-          padding: 0.65rem 1.05rem;
-          border-radius: 10px;
-          background: var(--bg-obsidian);
+          gap: 0.6rem;
+          padding: 0.68rem 1.15rem;
+          border-radius: var(--radius-pill);
+          background: rgba(23, 17, 13, 0.85);
           border: 1px solid var(--gold-border-strong);
           color: var(--gold-200);
-          font-size: 0.8rem;
+          font-size: 0.82rem;
           transition: transform 0.25s ease, background-color 0.25s ease;
         }
         .coupon-ticket:hover {
           transform: translateY(-2px);
-          background: rgba(200, 164, 107, 0.18);
+          background: var(--gold-400);
+          color: #1a110c;
         }
 
         @media (max-width: 980px) {
@@ -933,15 +1145,13 @@ export function HomePage() {
           .story-scroll-grid__sticky {
             position: static;
           }
-          .events-grid {
-            grid-template-columns: 1fr 1fr;
-          }
-          .space-card {
+          .space-card,
+          .space-card-col,
+          .space-card-col--0 {
             grid-column: span 12;
           }
         }
-        @media (max-width: 640px) {
-          .events-grid,
+        @media (max-width: 600px) {
           .intro-stats-grid {
             grid-template-columns: 1fr;
           }
